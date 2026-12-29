@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDateEdit,
-    QFormLayout,
+    QGridLayout,
     QGroupBox,
     QHeaderView,
     QHBoxLayout,
@@ -32,7 +32,7 @@ from ..dto.bill_dto import BillData
 from ..services.billing_service import BillingService
 from ..services.notification_service import NotificationService
 from ..services.settings_service import SettingsService
-from .helpers import format_money, open_pdf, send_whatsapp_receipt
+from .helpers import MoneyItem, open_pdf, send_whatsapp_receipt, sorting_paused
 
 
 class BillHistoryView(QWidget):
@@ -69,8 +69,8 @@ class BillHistoryView(QWidget):
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
 
-        filter_group = QGroupBox("Search & Filters")
-        filter_layout = QFormLayout()
+        filter_group = QGroupBox("Find a bill")
+        filter_layout = QGridLayout()
 
         self._bill_number_input = QLineEdit()
         self._customer_input = QLineEdit()
@@ -81,6 +81,8 @@ class BillHistoryView(QWidget):
         self._from_date.setCalendarPopup(True)
         self._to_date = QDateEdit()
         self._to_date.setCalendarPopup(True)
+        self._from_date.setDisplayFormat("dd MMM yyyy")
+        self._to_date.setDisplayFormat("dd MMM yyyy")
         today = QDate.currentDate()
         self._from_date.setDate(today.addDays(-30))
         self._to_date.setDate(today)
@@ -89,6 +91,7 @@ class BillHistoryView(QWidget):
         date_layout.addWidget(self._from_date)
         date_layout.addWidget(QLabel("To"))
         date_layout.addWidget(self._to_date)
+        date_layout.addStretch(1)
 
         self._payment_status_combo = QComboBox()
         self._payment_status_combo.addItem("All", None)
@@ -99,15 +102,21 @@ class BillHistoryView(QWidget):
         self._payment_method_combo.addItem("All", None)
         self._payment_method_combo.addItems(["Cash", "UPI", "Card", "Other"])
 
-        filter_layout.addRow("Bill #:", self._bill_number_input)
-        filter_layout.addRow("Customer:", self._customer_input)
-        filter_layout.addRow("Date Range:", date_layout)
-        filter_layout.addRow("Payment Status:", self._payment_status_combo)
-        filter_layout.addRow("Payment Method:", self._payment_method_combo)
+        fields = (
+            ("Bill #", self._bill_number_input),
+            ("Customer", self._customer_input),
+            ("Payment status", self._payment_status_combo),
+            ("Payment method", self._payment_method_combo),
+        )
+        for column, (label, field) in enumerate(fields):
+            filter_layout.addWidget(QLabel(label), 0, column)
+            filter_layout.addWidget(field, 1, column)
+            filter_layout.setColumnStretch(column, 1)
 
         search_button = QPushButton("Search")
         search_button.setObjectName("btn_primary")
-        filter_layout.addRow(search_button)
+        filter_layout.addLayout(date_layout, 2, 0, 1, 3)
+        filter_layout.addWidget(search_button, 2, 3)
         filter_group.setLayout(filter_layout)
         layout.addWidget(filter_group)
 
@@ -123,17 +132,19 @@ class BillHistoryView(QWidget):
         self._bills_table.setSortingEnabled(True)
         self._bills_table.horizontalHeader().setStretchLastSection(True)
         self._bills_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        for column in (0, 1, 4, 5, 6):
+            self._bills_table.horizontalHeader().setSectionResizeMode(
+                column, QHeaderView.ResizeMode.ResizeToContents
+            )
         self._bills_table.setAlternatingRowColors(True)
         self._bills_table.verticalHeader().setVisible(False)
         layout.addWidget(self._bills_table)
 
         action_layout = QHBoxLayout()
         self._view_pdf_button = QPushButton("View PDF")
-        self._view_pdf_button.setObjectName("btn_secondary")
         self._resend_button = QPushButton("Resend WhatsApp")
-        self._resend_button.setObjectName("btn_success")
+        self._resend_button.setObjectName("btn_primary")
         self._print_button = QPushButton("Print")
-        self._print_button.setObjectName("btn_primary")
         action_layout.addWidget(self._view_pdf_button)
         action_layout.addWidget(self._resend_button)
         action_layout.addWidget(self._print_button)
@@ -170,24 +181,25 @@ class BillHistoryView(QWidget):
         self._populate_table(bills)
 
     def _populate_table(self, bills: list[BillData]) -> None:
-        self._bills_table.setRowCount(len(bills))
-        for row, bill in enumerate(bills):
-            bill_number = bill.bill_number or str(bill.id)
-            bill_date = bill.bill_datetime.strftime("%Y-%m-%d") if bill.bill_datetime else ""
-            customer_name = bill.customer_name or f"#{bill.customer_id}"
-            total = format_money(Decimal(bill.total or 0), self._currency_symbol)
-            payment = bill.payment_method or ""
-            status = bill.payment_status or bill.status or ""
-            whatsapp = bill.whatsapp_status or ""
+        with sorting_paused(self._bills_table):
+            self._bills_table.setRowCount(len(bills))
+            for row, bill in enumerate(bills):
+                bill_number = bill.bill_number or str(bill.id)
+                bill_date = bill.bill_datetime.strftime("%Y-%m-%d") if bill.bill_datetime else ""
+                customer_name = bill.customer_name or f"#{bill.customer_id}"
+                total = MoneyItem(Decimal(bill.total or 0), self._currency_symbol)
+                payment = bill.payment_method or ""
+                status = bill.payment_status or bill.status or ""
+                whatsapp = bill.whatsapp_status or ""
 
-            self._bills_table.setItem(row, 0, QTableWidgetItem(bill_number))
-            self._bills_table.setItem(row, 1, QTableWidgetItem(bill_date))
-            self._bills_table.setItem(row, 2, QTableWidgetItem(customer_name))
-            self._bills_table.setItem(row, 3, QTableWidgetItem(total))
-            self._bills_table.setItem(row, 4, QTableWidgetItem(payment))
-            self._bills_table.setItem(row, 5, QTableWidgetItem(status))
-            self._bills_table.setItem(row, 6, QTableWidgetItem(whatsapp))
-            self._bills_table.item(row, 0).setData(Qt.ItemDataRole.UserRole, bill)
+                self._bills_table.setItem(row, 0, QTableWidgetItem(bill_number))
+                self._bills_table.setItem(row, 1, QTableWidgetItem(bill_date))
+                self._bills_table.setItem(row, 2, QTableWidgetItem(customer_name))
+                self._bills_table.setItem(row, 3, total)
+                self._bills_table.setItem(row, 4, QTableWidgetItem(payment))
+                self._bills_table.setItem(row, 5, QTableWidgetItem(status))
+                self._bills_table.setItem(row, 6, QTableWidgetItem(whatsapp))
+                self._bills_table.item(row, 0).setData(Qt.ItemDataRole.UserRole, bill)
 
     def _on_selection_changed(self) -> None:
         selected_row = self._bills_table.currentRow()

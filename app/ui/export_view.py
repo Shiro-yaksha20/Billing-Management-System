@@ -47,6 +47,8 @@ class ExportView(QWidget):
         self.end_date = QDateEdit()
         self.end_date.setCalendarPopup(True)
         self.end_date.setDate(QDate.currentDate())
+        self.start_date.setDisplayFormat("dd MMM yyyy")
+        self.end_date.setDisplayFormat("dd MMM yyyy")
         date_layout.addRow("From:", self.start_date)
         date_layout.addRow("To:", self.end_date)
         date_group.setLayout(date_layout)
@@ -73,12 +75,14 @@ class ExportView(QWidget):
 
         buttons = QHBoxLayout()
         export_btn = QPushButton("Export")
+        export_btn.setObjectName("btn_primary")
         export_btn.clicked.connect(self.do_export)
         cancel_btn = QPushButton("Reset")
         cancel_btn.clicked.connect(self._reset_filters)
         buttons.addWidget(export_btn)
         buttons.addWidget(cancel_btn)
         layout.addLayout(buttons)
+        layout.addStretch(1)
 
     def refresh(self) -> None:
         self.customer_combo.clear()

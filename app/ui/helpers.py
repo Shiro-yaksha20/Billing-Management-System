@@ -5,10 +5,13 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from PyQt6.QtWidgets import QMessageBox, QWidget
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QMessageBox, QTableWidget, QTableWidgetItem, QWidget
 
 if TYPE_CHECKING:
     from ..dto.bill_dto import BillData
@@ -19,6 +22,29 @@ if TYPE_CHECKING:
 def format_money(amount: Decimal, currency: str = "\u20B9") -> str:
     """Format a monetary value with a currency symbol."""
     return f"{currency}{amount:,.2f}"
+
+
+@contextmanager
+def sorting_paused(table: QTableWidget) -> Iterator[None]:
+    """Fill a sortable table safely: Qt moves rows mid-fill if sorting stays on."""
+    was_enabled = table.isSortingEnabled()
+    table.setSortingEnabled(False)
+    try:
+        yield
+    finally:
+        table.setSortingEnabled(was_enabled)
+
+
+class MoneyItem(QTableWidgetItem):
+    """Right-aligned amount that sorts by value, not by its text."""
+
+    def __init__(self, amount: Decimal, currency: str = "\u20B9") -> None:
+        super().__init__(format_money(amount, currency))
+        self.amount = amount
+        self.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+    def __lt__(self, other: QTableWidgetItem) -> bool:
+        return self.amount < other.amount if isinstance(other, MoneyItem) else super().__lt__(other)
 
 
 def open_pdf(pdf_path: str | None, parent: QWidget, title: str = "Receipt") -> None:

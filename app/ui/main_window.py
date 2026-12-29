@@ -4,11 +4,9 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QColor, QKeySequence, QShortcut
+from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QGraphicsDropShadowEffect,
-    QGridLayout,
+    QFrame,
     QGroupBox,
     QHeaderView,
     QHBoxLayout,
@@ -16,7 +14,6 @@ from PyQt6.QtWidgets import (
     QListWidget,
     QMainWindow,
     QPushButton,
-    QScrollArea,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -38,7 +35,7 @@ from ..services.restore_service import RestoreService
 from ..services.service_catalog import ServiceCatalog
 from ..services.settings_service import SettingsService
 from ..services.staff_service import StaffService
-from .helpers import format_money
+from .helpers import MoneyItem, format_money, sorting_paused
 
 
 class MainWindow(QMainWindow):
@@ -79,109 +76,59 @@ class MainWindow(QMainWindow):
         self.central_widget = QWidget()
         self.setCentralWidget(self.central_widget)
         self._main_layout = QHBoxLayout(self.central_widget)
+        self._main_layout.setContentsMargins(0, 0, 0, 0)
+        self._main_layout.setSpacing(0)
 
         self._nav_list = QListWidget()
         self._nav_list.setObjectName("nav_sidebar")
-        self._nav_list.setMinimumWidth(120)
-        self._nav_list.setMaximumWidth(180)
+        self._nav_list.setFixedWidth(180)
         self._nav_list.addItems(
             ["Dashboard", "New Bill", "Customers", "Bill History", "Export", "Settings"]
         )
         self._nav_list.currentRowChanged.connect(self._on_nav_changed)
-        self._main_layout.addWidget(self._nav_list, 1)
+        self._main_layout.addWidget(self._nav_list)
+
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(20, 14, 20, 16)
+        header = QHBoxLayout()
+        self._page_title = QLabel()
+        self._page_title.setObjectName("page_title")
+        self._new_bill_button = QPushButton("New Bill", clicked=self.open_billing_window)
+        self._new_bill_button.setObjectName("btn_primary")
+        header.addWidget(self._page_title)
+        header.addStretch(1)
+        header.addWidget(self._new_bill_button)
+        content_layout.addLayout(header)
 
         self._stack = QStackedWidget()
-        self._stack.setObjectName("content_stack")
-        self._main_layout.addWidget(self._stack, 4)
+        content_layout.addWidget(self._stack, 1)
+        self._main_layout.addWidget(content, 1)
 
         self._dashboard_page = QWidget()
-        self._dashboard_page.setObjectName("dashboard_page")
-        dashboard_page_layout = QVBoxLayout(self._dashboard_page)
-        dashboard_scroll = QScrollArea()
-        dashboard_scroll.setWidgetResizable(True)
-        dashboard_content = QWidget()
-        dashboard_layout = QVBoxLayout(dashboard_content)
-        dashboard_scroll.setWidget(dashboard_content)
-        dashboard_page_layout.addWidget(dashboard_scroll)
+        dashboard_layout = QVBoxLayout(self._dashboard_page)
+        stats_layout = QHBoxLayout()
+        zero = format_money(Decimal("0"), self._currency_symbol)
+        self._today_sales_value = self._add_stat_card(stats_layout, "Today's sales", zero)
+        self._today_bills_value = self._add_stat_card(stats_layout, "Bills today", "0")
+        self._today_customers_value = self._add_stat_card(stats_layout, "Customers today", "0")
+        self._pending_amount_value = self._add_stat_card(stats_layout, "Still to collect", zero)
+        self._pending_count_value = self._add_stat_card(stats_layout, "Unpaid bills", "0")
+        dashboard_layout.addLayout(stats_layout)
 
-        dashboard_title = QLabel("Dashboard")
-        dashboard_title.setObjectName("page_title")
-        dashboard_layout.addWidget(dashboard_title)
-
-        self._dashboard_group = QGroupBox("Dashboard")
-        dashboard_group_layout = QVBoxLayout()
-
-        stats_layout = QGridLayout()
-        sales_card, self._today_sales_value = self._create_stat_card(
-            "Today's Sales",
-            format_money(Decimal("0"), self._currency_symbol),
-            "#4CAF50",
-            "sales_card",
-        )
-        bills_card, self._today_bills_value = self._create_stat_card(
-            "Bills Today",
-            "0",
-            "#2196F3",
-            "bills_card",
-        )
-        pending_card, self._pending_amount_value = self._create_stat_card(
-            "Pending Amount",
-            format_money(Decimal("0"), self._currency_symbol),
-            "#FF9800",
-            "pending_card",
-        )
-        pending_count_card, self._pending_count_value = self._create_stat_card(
-            "Pending Bills",
-            "0",
-            "#E94560",
-            "pending_count_card",
-        )
-        customers_card, self._today_customers_value = self._create_stat_card(
-            "Customers Today",
-            "0",
-            "#9C27B0",
-            "customers_card",
-        )
-
-        stats_layout.addWidget(sales_card, 0, 0)
-        stats_layout.addWidget(bills_card, 0, 1)
-        stats_layout.addWidget(pending_card, 0, 2)
-        stats_layout.addWidget(pending_count_card, 1, 0)
-        stats_layout.addWidget(customers_card, 1, 1)
-        dashboard_group_layout.addLayout(stats_layout)
-
-        recent_group = QGroupBox("Recent Bills")
-        recent_layout = QVBoxLayout()
+        recent_group = QGroupBox("Recent bills")
+        recent_layout = QVBoxLayout(recent_group)
         self._recent_table = QTableWidget()
         self._recent_table.setColumnCount(5)
         self._recent_table.setHorizontalHeaderLabels(["Bill #", "Customer", "Date", "Total", "Status"])
         self._recent_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self._recent_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._recent_table.setSortingEnabled(True)
-        self._recent_table.horizontalHeader().setStretchLastSection(True)
         self._recent_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self._recent_table.setAlternatingRowColors(True)
         self._recent_table.verticalHeader().setVisible(False)
         recent_layout.addWidget(self._recent_table)
-        recent_group.setLayout(recent_layout)
-        dashboard_group_layout.addWidget(recent_group)
-
-        quick_actions = QGroupBox("Quick Actions")
-        quick_layout = QHBoxLayout()
-        new_bill_button = QPushButton("New Bill", clicked=lambda: self._nav_list.setCurrentRow(1))
-        new_bill_button.setObjectName("quick_new_bill")
-        customers_button = QPushButton("Customers", clicked=lambda: self._nav_list.setCurrentRow(2))
-        customers_button.setObjectName("quick_customers")
-        export_button = QPushButton("Export", clicked=lambda: self._nav_list.setCurrentRow(4))
-        export_button.setObjectName("quick_export")
-        quick_layout.addWidget(new_bill_button)
-        quick_layout.addWidget(customers_button)
-        quick_layout.addWidget(export_button)
-        quick_actions.setLayout(quick_layout)
-        dashboard_group_layout.addWidget(quick_actions)
-
-        self._dashboard_group.setLayout(dashboard_group_layout)
-        dashboard_layout.addWidget(self._dashboard_group)
-        dashboard_layout.addStretch(1)
+        dashboard_layout.addWidget(recent_group, 1)
 
         self._billing_view = BillingView(
             billing_service=self._billing_service,
@@ -226,12 +173,17 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(self._export_view)
         self._stack.addWidget(self._settings_view)
 
+        for index in range(self._stack.count()):
+            self._stack.widget(index).layout().setContentsMargins(0, 0, 0, 0)
+
         self._setup_shortcuts()
         self._nav_list.setCurrentRow(0)
 
     def _on_nav_changed(self, index: int) -> None:
         if index >= 0:
             self._stack.setCurrentIndex(index)
+            self._page_title.setText(self._nav_list.item(index).text())
+            self._new_bill_button.setVisible(index != 1)
             self._refresh_current_view(index)
 
     def _refresh_current_view(self, index: int) -> None:
@@ -264,30 +216,19 @@ class MainWindow(QMainWindow):
     def _refresh_active_view(self) -> None:
         self._refresh_current_view(self._nav_list.currentRow())
 
-    def _create_stat_card(
-        self,
-        title: str,
-        initial_value: str,
-        color: str,
-        object_name: str,
-    ) -> tuple[QGroupBox, QLabel]:
-        card = QGroupBox(title)
-        card.setObjectName(object_name)
-        card.setStyleSheet(
-            f"QGroupBox#{object_name} {{ background-color: {color}; color: white; }}"
-        )
+    def _add_stat_card(self, row: QHBoxLayout, title: str, value: str) -> QLabel:
+        card = QFrame()
+        card.setObjectName("stat_card")
         layout = QVBoxLayout(card)
-        value_label = QLabel(initial_value)
-        value_label.setObjectName(f"{object_name}_value")
-        value_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.setContentsMargins(16, 12, 16, 12)
+        label = QLabel(title)
+        label.setObjectName("stat_label")
+        value_label = QLabel(value)
+        value_label.setObjectName("stat_value")
+        layout.addWidget(label)
         layout.addWidget(value_label)
-
-        shadow = QGraphicsDropShadowEffect(card)
-        shadow.setBlurRadius(18)
-        shadow.setOffset(0, 4)
-        shadow.setColor(QColor(0, 0, 0, 110))
-        card.setGraphicsEffect(shadow)
-        return card, value_label
+        row.addWidget(card, 1)
+        return value_label
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -299,9 +240,6 @@ class MainWindow(QMainWindow):
         except Exception:
             return
 
-        sort_section = self._recent_table.horizontalHeader().sortIndicatorSection()
-        sort_order = self._recent_table.horizontalHeader().sortIndicatorOrder()
-
         self._today_sales_value.setText(format_money(Decimal(stats.today_sales), self._currency_symbol))
         self._today_bills_value.setText(str(stats.today_bills_count))
         self._pending_amount_value.setText(
@@ -310,20 +248,19 @@ class MainWindow(QMainWindow):
         self._pending_count_value.setText(str(stats.pending_count))
         self._today_customers_value.setText(str(stats.today_customers))
 
-        self._recent_table.setRowCount(len(stats.recent_bills))
-        for row, bill in enumerate(stats.recent_bills):
-            bill_number = bill.bill_number or str(bill.id)
-            customer_name = bill.customer_name or ""
-            bill_date = bill.bill_datetime.strftime("%Y-%m-%d") if bill.bill_datetime else ""
-            total = format_money(Decimal(bill.total or 0), self._currency_symbol)
-            status = bill.payment_status or ""
-            self._recent_table.setItem(row, 0, QTableWidgetItem(bill_number))
-            self._recent_table.setItem(row, 1, QTableWidgetItem(customer_name))
-            self._recent_table.setItem(row, 2, QTableWidgetItem(bill_date))
-            self._recent_table.setItem(row, 3, QTableWidgetItem(total))
-            self._recent_table.setItem(row, 4, QTableWidgetItem(status))
-
-        self._recent_table.sortItems(sort_section, sort_order)
+        with sorting_paused(self._recent_table):
+            self._recent_table.setRowCount(len(stats.recent_bills))
+            for row, bill in enumerate(stats.recent_bills):
+                bill_date = bill.bill_datetime.strftime("%Y-%m-%d") if bill.bill_datetime else ""
+                items = (
+                    QTableWidgetItem(bill.bill_number or str(bill.id)),
+                    QTableWidgetItem(bill.customer_name or ""),
+                    QTableWidgetItem(bill_date),
+                    MoneyItem(Decimal(bill.total or 0), self._currency_symbol),
+                    QTableWidgetItem(bill.payment_status or ""),
+                )
+                for column, item in enumerate(items):
+                    self._recent_table.setItem(row, column, item)
 
     def open_settings_window(self) -> None:
         self._nav_list.setCurrentRow(5)

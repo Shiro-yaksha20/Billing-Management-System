@@ -35,7 +35,7 @@ from ..services.restore_service import RestoreService
 from ..services.service_catalog import ServiceCatalog
 from ..services.settings_service import SettingsService
 from ..services.staff_service import StaffService
-from .helpers import confirm_action
+from .helpers import confirm_action, sorting_paused
 from .dialogs.log_viewer_dialog import LogViewerDialog
 from .dialogs.service_dialog import ServiceDialog
 from .dialogs.staff_dialog import StaffDialog
@@ -86,6 +86,7 @@ class SettingsView(QWidget):
 
         self.button_box = QHBoxLayout()
         self.save_button = QPushButton("Save")
+        self.save_button.setObjectName("btn_primary")
         self.cancel_button = QPushButton("Cancel")
         self.button_box.addStretch()
         self.button_box.addWidget(self.save_button)
@@ -270,13 +271,14 @@ class SettingsView(QWidget):
         self.staff_table.blockSignals(True)
         try:
             staff_list = self._staff_service.list_all()
-            self.staff_table.setRowCount(len(staff_list))
-            for i, staff in enumerate(staff_list):
-                self.staff_table.setItem(i, 0, QTableWidgetItem(staff.name or ""))
-                self.staff_table.setItem(i, 1, QTableWidgetItem(staff.role or ""))
-                self.staff_table.setItem(i, 2, QTableWidgetItem(staff.phone or ""))
-                self.staff_table.setItem(i, 3, QTableWidgetItem("Yes" if staff.active else "No"))
-                self.staff_table.item(i, 0).setData(Qt.ItemDataRole.UserRole, staff.id)
+            with sorting_paused(self.staff_table):
+                self.staff_table.setRowCount(len(staff_list))
+                for i, staff in enumerate(staff_list):
+                    self.staff_table.setItem(i, 0, QTableWidgetItem(staff.name or ""))
+                    self.staff_table.setItem(i, 1, QTableWidgetItem(staff.role or ""))
+                    self.staff_table.setItem(i, 2, QTableWidgetItem(staff.phone or ""))
+                    self.staff_table.setItem(i, 3, QTableWidgetItem("Yes" if staff.active else "No"))
+                    self.staff_table.item(i, 0).setData(Qt.ItemDataRole.UserRole, staff.id)
         finally:
             self.staff_table.blockSignals(False)
 
@@ -448,24 +450,25 @@ class SettingsView(QWidget):
         self.services_table.blockSignals(True)
         try:
             service_list = self._service_catalog.list_all()
-            self.services_table.setRowCount(len(service_list))
-            for i, service in enumerate(service_list):
-                self.services_table.setItem(i, 0, QTableWidgetItem(service.name or ""))
-                self.services_table.setItem(i, 1, QTableWidgetItem(service.description or ""))
-                self.services_table.setItem(
-                    i,
-                    2,
-                    QTableWidgetItem(str(service.price) if service.price is not None else ""),
-                )
-                self.services_table.setItem(
-                    i,
-                    3,
-                    QTableWidgetItem(
-                        str(service.duration_minutes) if service.duration_minutes is not None else ""
-                    ),
-                )
-                self.services_table.setItem(i, 4, QTableWidgetItem("Yes" if service.active else "No"))
-                self.services_table.item(i, 0).setData(Qt.ItemDataRole.UserRole, service.id)
+            with sorting_paused(self.services_table):
+                self.services_table.setRowCount(len(service_list))
+                for i, service in enumerate(service_list):
+                    self.services_table.setItem(i, 0, QTableWidgetItem(service.name or ""))
+                    self.services_table.setItem(i, 1, QTableWidgetItem(service.description or ""))
+                    self.services_table.setItem(
+                        i,
+                        2,
+                        QTableWidgetItem(str(service.price) if service.price is not None else ""),
+                    )
+                    self.services_table.setItem(
+                        i,
+                        3,
+                        QTableWidgetItem(
+                            str(service.duration_minutes) if service.duration_minutes is not None else ""
+                        ),
+                    )
+                    self.services_table.setItem(i, 4, QTableWidgetItem("Yes" if service.active else "No"))
+                    self.services_table.item(i, 0).setData(Qt.ItemDataRole.UserRole, service.id)
         finally:
             self.services_table.blockSignals(False)
 

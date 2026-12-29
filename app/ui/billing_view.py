@@ -80,10 +80,12 @@ class BillingView(QWidget):
         splitter = QSplitter(Qt.Orientation.Horizontal)
         left_widget = QWidget()
         right_widget = QWidget()
-        left_widget.setMinimumWidth(360)
-        right_widget.setMinimumWidth(260)
+        left_widget.setMinimumWidth(420)
+        right_widget.setMinimumWidth(320)
         left_panel = QVBoxLayout(left_widget)
         right_panel = QVBoxLayout(right_widget)
+        left_panel.setContentsMargins(0, 0, 8, 0)
+        right_panel.setContentsMargins(8, 0, 12, 0)
         splitter.addWidget(left_widget)
         splitter.addWidget(right_widget)
         splitter.setStretchFactor(0, 3)
@@ -108,7 +110,6 @@ class BillingView(QWidget):
         progress_layout.addWidget(self._payment_status_label)
         progress_layout.addWidget(self._ready_status_label)
         progress_group.setLayout(progress_layout)
-        right_panel.addWidget(progress_group)
 
         customer_group = QGroupBox("1. Customer")
         customer_layout = QFormLayout()
@@ -148,6 +149,7 @@ class BillingView(QWidget):
         self.services_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.services_table.setAlternatingRowColors(True)
         self.services_table.verticalHeader().setVisible(False)
+        self.services_table.setMinimumHeight(170)
         services_layout.addWidget(self.services_table)
 
         service_controls_layout = QHBoxLayout()
@@ -163,20 +165,22 @@ class BillingView(QWidget):
         self.add_service_button = QPushButton("Add Service")
         self.remove_service_button = QPushButton("Remove Service")
 
-        service_controls_layout.addWidget(QLabel("Category:"))
-        service_controls_layout.addWidget(self.category_combo)
-        service_controls_layout.addWidget(QLabel("Search:"))
-        service_controls_layout.addWidget(self.service_search_input)
-        service_controls_layout.addWidget(self.service_combo)
-        service_controls_layout.addWidget(self.add_service_button)
-        service_controls_layout.addWidget(self.remove_service_button)
+        service_controls_layout.addWidget(self.category_combo, 1)
+        service_controls_layout.addWidget(self.service_search_input, 1)
+        service_controls_layout.addWidget(self.service_combo, 2)
+        service_buttons_layout = QHBoxLayout()
+        service_buttons_layout.addStretch(1)
+        service_buttons_layout.addWidget(self.remove_service_button)
+        service_buttons_layout.addWidget(self.add_service_button)
         services_layout.addLayout(service_controls_layout)
+        services_layout.addLayout(service_buttons_layout)
         services_group.setLayout(services_layout)
         left_panel.addWidget(services_group)
 
         notes_group = QGroupBox("Customer Notes")
         notes_layout = QVBoxLayout()
         self.customer_notes_area = QTextEdit()
+        self.customer_notes_area.setMaximumHeight(90)
         notes_layout.addWidget(self.customer_notes_area)
         notes_group.setLayout(notes_layout)
         left_panel.addWidget(notes_group)
@@ -191,6 +195,7 @@ class BillingView(QWidget):
         self.tax_input = QLineEdit("0")
         self.tax_input.setValidator(QDoubleValidator(0.0, 100.0, 2, self))
         self.total_label = QLabel(format_money(Decimal("0"), self._currency_symbol))
+        self.total_label.setObjectName("bill_total")
         totals_layout.addRow("Subtotal:", self.subtotal_label)
 
         discount_layout = QHBoxLayout()
@@ -205,9 +210,10 @@ class BillingView(QWidget):
 
         payment_group = QGroupBox("5. Payment")
         payment_layout = QFormLayout()
+        self._payment_layout = payment_layout
         self.payment_method_combo = QComboBox()
         self.payment_method_combo.addItems(["Cash", "UPI", "Card", "Other"])
-        payment_layout.addRow("Payment Method:", self.payment_method_combo)
+        payment_layout.addRow("Method:", self.payment_method_combo)
 
         self.transaction_id_input = QLineEdit()
         self.transaction_id_input.setPlaceholderText("Transaction ID (UPI/Card)")
@@ -215,18 +221,18 @@ class BillingView(QWidget):
 
         self.payment_status_combo = QComboBox()
         self.payment_status_combo.addItems(["Paid", "Pending"])
-        payment_layout.addRow("Payment Status:", self.payment_status_combo)
+        payment_layout.addRow("Status:", self.payment_status_combo)
 
         payment_group.setLayout(payment_layout)
         right_panel.addWidget(payment_group)
+        right_panel.addWidget(progress_group)
+        right_panel.addStretch(1)
 
         action_button_layout = QHBoxLayout()
         self.preview_button = QPushButton("Preview")
-        self.preview_button.setObjectName("btn_secondary")
         self.save_bill_button = QPushButton("Save Bill")
-        self.save_bill_button.setObjectName("btn_primary")
-        self.save_and_send_button = QPushButton("Save, PDF & Send")
-        self.save_and_send_button.setObjectName("btn_success")
+        self.save_and_send_button = QPushButton("Save, PDF && Send")
+        self.save_and_send_button.setObjectName("btn_primary")
         action_button_layout.addWidget(self.preview_button)
         action_button_layout.addWidget(self.save_bill_button)
         action_button_layout.addWidget(self.save_and_send_button)
@@ -575,7 +581,7 @@ class BillingView(QWidget):
 
     def _update_transaction_visibility(self) -> None:
         method = self.payment_method_combo.currentText()
-        self.transaction_id_input.setVisible(method not in {"Cash"})
+        self._payment_layout.setRowVisible(self.transaction_id_input, method not in {"Cash"})
 
     def preview_bill(self) -> None:
         if not self.selected_customer:

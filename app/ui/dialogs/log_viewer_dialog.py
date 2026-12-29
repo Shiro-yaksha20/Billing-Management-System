@@ -35,7 +35,6 @@ class LogViewerDialog(QDialog):
         refresh_button = QPushButton("Refresh")
         clear_button = QPushButton("Clear")
         close_button = QPushButton("Close")
-        refresh_button.setObjectName("btn_secondary")
         clear_button.setObjectName("btn_danger")
         close_button.setObjectName("btn_primary")
         refresh_button.clicked.connect(self._load_logs)

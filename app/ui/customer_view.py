@@ -26,7 +26,7 @@ from ..services.billing_service import BillingService
 from ..services.customer_service import CustomerService
 from ..services.notification_service import NotificationService
 from ..services.settings_service import SettingsService
-from .helpers import format_money, open_pdf, send_whatsapp_receipt
+from .helpers import MoneyItem, open_pdf, send_whatsapp_receipt, sorting_paused
 from .dialogs.customer_dialog import CustomerDialog
 
 
@@ -78,6 +78,8 @@ class CustomerView(QWidget):
 
         self.notes_area = QTextEdit()
         self.notes_area.setReadOnly(True)
+        self.notes_area.setPlaceholderText("Select a customer to see their notes and bills")
+        self.notes_area.setMaximumHeight(80)
         self._main_layout.addWidget(self.notes_area)
 
         bills_group = QGroupBox("Bill History")
@@ -92,21 +94,21 @@ class CustomerView(QWidget):
         self.bills_table.verticalHeader().setVisible(False)
         bills_layout.addWidget(self.bills_table)
         self.view_receipt_btn = QPushButton("View Receipt PDF")
-        self.view_receipt_btn.setObjectName("btn_secondary")
         self.view_receipt_btn.clicked.connect(self.view_selected_receipt)
         self.resend_whatsapp_btn = QPushButton("Resend WhatsApp")
-        self.resend_whatsapp_btn.setObjectName("btn_success")
         self.resend_whatsapp_btn.clicked.connect(self.resend_whatsapp)
-        bills_layout.addWidget(self.view_receipt_btn)
-        bills_layout.addWidget(self.resend_whatsapp_btn)
+        receipt_buttons = QHBoxLayout()
+        receipt_buttons.addStretch(1)
+        receipt_buttons.addWidget(self.view_receipt_btn)
+        receipt_buttons.addWidget(self.resend_whatsapp_btn)
+        bills_layout.addLayout(receipt_buttons)
         bills_group.setLayout(bills_layout)
         self._main_layout.addWidget(bills_group)
 
         button_layout = QHBoxLayout()
         self.add_button = QPushButton("Add Customer")
-        self.add_button.setObjectName("btn_success")
+        self.add_button.setObjectName("btn_primary")
         self.edit_button = QPushButton("Edit Customer")
-        self.edit_button.setObjectName("btn_primary")
         self.delete_button = QPushButton("Delete Customer")
         self.delete_button.setObjectName("btn_danger")
         button_layout.addWidget(self.add_button)
@@ -131,8 +133,9 @@ class CustomerView(QWidget):
         try:
             customers = self._customer_service.search_customers(search_term or "")
             self.customer_table.setRowCount(len(customers))
-            for i, customer in enumerate(customers):
-                self._set_customer_row(i, customer)
+            with sorting_paused(self.customer_table):
+                for i, customer in enumerate(customers):
+                    self._set_customer_row(i, customer)
         finally:
             self.customer_table.blockSignals(False)
 
@@ -171,20 +174,19 @@ class CustomerView(QWidget):
             self.notes_area.setPlainText(customer.notes or "")
             bills = self._customer_service.get_customer_bills(customer_id)
             self.bills_table.setRowCount(len(bills))
-            for i, bill in enumerate(bills):
-                self.bills_table.setItem(i, 0, QTableWidgetItem(str(bill.bill_number or bill.id)))
-                bill_date = bill.bill_datetime.strftime("%Y-%m-%d") if bill.bill_datetime else ""
-                self.bills_table.setItem(i, 1, QTableWidgetItem(bill_date))
-                self.bills_table.setItem(
-                    i,
-                    2,
-                    QTableWidgetItem(
-                        format_money(Decimal(bill.total or 0), self._currency_symbol)
-                    ),
-                )
-                self.bills_table.setItem(i, 3, QTableWidgetItem(bill.payment_method or ""))
-                self.bills_table.setItem(i, 4, QTableWidgetItem(bill.payment_status or "Paid"))
-                self.bills_table.item(i, 0).setData(Qt.ItemDataRole.UserRole, bill)
+            with sorting_paused(self.bills_table):
+                for i, bill in enumerate(bills):
+                    self.bills_table.setItem(i, 0, QTableWidgetItem(str(bill.bill_number or bill.id)))
+                    bill_date = bill.bill_datetime.strftime("%Y-%m-%d") if bill.bill_datetime else ""
+                    self.bills_table.setItem(i, 1, QTableWidgetItem(bill_date))
+                    self.bills_table.setItem(
+                        i,
+                        2,
+                        MoneyItem(Decimal(bill.total or 0), self._currency_symbol),
+                    )
+                    self.bills_table.setItem(i, 3, QTableWidgetItem(bill.payment_method or ""))
+                    self.bills_table.setItem(i, 4, QTableWidgetItem(bill.payment_status or "Paid"))
+                    self.bills_table.item(i, 0).setData(Qt.ItemDataRole.UserRole, bill)
         except CustomerNotFoundError:
             self.notes_area.clear()
             self.bills_table.setRowCount(0)

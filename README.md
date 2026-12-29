@@ -1,6 +1,8 @@
 # Billing Management System
 
-A production-ready Windows desktop billing application for service businesses, built with **Python** and **PyQt6**. Manages customers, services, staff, invoicing, PDF receipts, WhatsApp delivery, encrypted backups, and Excel exports — all from a single interface.
+A Windows billing app for salons and other service businesses. Pick a customer, add services, and the bill, PDF receipt and WhatsApp message are done. It is in use at a salon.
+
+![The dashboard: today's sales, bills, customers and money still to collect](docs/images/dashboard.webp)
 
 [![Release](https://img.shields.io/github/v/release/Shiro-yaksha20/Billing-Management-System)](https://github.com/Shiro-yaksha20/Billing-Management-System/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -23,6 +25,12 @@ A production-ready Windows desktop billing application for service businesses, b
 | **Backups** | Timestamped local backups, optional AES encryption, Google Drive upload |
 | **Settings** | Business details, staff, services, WhatsApp integration — all in one place |
 
+| New bill | Bill history |
+|---|---|
+| ![New bill screen](docs/images/new-bill.webp) | ![Bill history screen](docs/images/bill-history.webp) |
+
+The screenshots show made-up data.
+
 ---
 
 ## Architecture
@@ -30,8 +38,9 @@ A production-ready Windows desktop billing application for service businesses, b
 The application follows a **clean layered architecture** with strict dependency rules:
 
 ```
-UI (PyQt6)  ?  Services  ?  Repositories  ?  Infrastructure
-                                            ?  Models
+UI (PyQt6)  →  Services  →  Repositories  →  Database models
+                   ↓
+             Infrastructure (PDF, WhatsApp, backups)
 ```
 
 | Layer | Location | Responsibility |
@@ -143,28 +152,28 @@ GitHub Actions will build the `.exe`, package it, and publish a GitHub Release.
 ## Project Structure
 
 ```
-??? app/
-?   ??? ui/                  # PyQt6 views and dialogs
-?   ??? services/            # Business logic layer
-?   ??? repositories/        # Data access layer
-?   ??? infrastructure/      # PDF, WhatsApp, encryption, logging
-?   ??? dto/                 # Immutable data transfer objects
-?   ??? exceptions/          # Custom exception types
-?   ??? models.py            # SQLAlchemy ORM models
-?   ??? constants.py         # App-wide constants
-?   ??? csv_service_importer.py
-?   ??? migrate_*.py         # Database migration scripts
-??? tests/
-?   ??? unit/                # Isolated unit tests
-?   ??? integration/         # Database integration tests
-?   ??? e2e/                 # End-to-end workflow tests
-??? scripts/                 # Build utilities
-??? docs/                    # Documentation and plans
-??? main.py                  # Application entry point
-??? requirements.txt         # Production dependencies
-??? requirements-dev.txt     # Development dependencies
-??? pyproject.toml           # Tool configuration
-??? SalonBillingSystem.spec  # PyInstaller build spec
+├── app/
+│   ├── ui/                  # PyQt6 views and dialogs
+│   ├── services/            # Business logic layer
+│   ├── repositories/        # Data access layer
+│   ├── infrastructure/      # PDF, WhatsApp, encryption, logging
+│   ├── dto/                 # Immutable data transfer objects
+│   ├── exceptions/          # Custom exception types
+│   ├── models.py            # SQLAlchemy ORM models
+│   ├── constants.py         # App-wide constants
+│   ├── csv_service_importer.py
+│   ├── migrate_*.py         # Database migration scripts
+├── tests/
+│   ├── unit/                # Isolated unit tests
+│   ├── integration/         # Database integration tests
+│   ├── e2e/                 # End-to-end workflow tests
+├── scripts/                 # Build utilities
+├── docs/                    # Documentation and plans
+├── main.py                  # Application entry point
+├── requirements.txt         # Production dependencies
+├── requirements-dev.txt     # Development dependencies
+├── pyproject.toml           # Tool configuration
+└── SalonBillingSystem.spec  # PyInstaller build spec
 ```
 
 ---
@@ -182,7 +191,7 @@ python -m pytest
 python -m pytest --cov=app --cov-report=term-missing
 ```
 
-**Current status:** 174 tests passing, ~100% coverage on non-UI code.
+**Current status:** 356 automated tests.
 
 ---
 

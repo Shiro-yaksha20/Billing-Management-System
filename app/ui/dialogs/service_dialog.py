@@ -55,7 +55,6 @@ class ServiceDialog(QDialog):
         save_button = QPushButton("Save")
         save_button.setObjectName("btn_primary")
         cancel_button = QPushButton("Cancel")
-        cancel_button.setObjectName("btn_secondary")
         button_box.addWidget(save_button)
         button_box.addWidget(cancel_button)
         self.layout.addRow(button_box)
