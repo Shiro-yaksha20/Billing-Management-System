@@ -78,7 +78,7 @@ class CustomerView(QWidget):
 
         self.notes_area = QTextEdit()
         self.notes_area.setReadOnly(True)
-        self.notes_area.setPlaceholderText("Select a customer to see their notes and bills")
+        self.notes_area.setPlaceholderText("No notes for this customer")
         self.notes_area.setMaximumHeight(80)
         self._main_layout.addWidget(self.notes_area)
 
