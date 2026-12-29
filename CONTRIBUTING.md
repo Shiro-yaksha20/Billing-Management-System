@@ -108,8 +108,8 @@ docs: update README with new architecture
 
 ## Testing
 
-- **Unit tests** go in `tests/unit/` — use mocks, no real database.
-- **Integration tests** go in `tests/integration/` — use the `temp_db` fixture.
+- **Unit tests** go in `tests/unit/` â€” use mocks, no real database.
+- **Integration tests** go in `tests/integration/` â€” use the `temp_db` fixture.
 - **Test naming:** `test_<method>_<scenario>_<expected>`
 - **Coverage target:** 80% overall, 90% for services.
 

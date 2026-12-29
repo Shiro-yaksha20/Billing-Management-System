@@ -115,7 +115,7 @@ This comprehensive report documents all user interfaces, data inputs, datasets, 
 | `service_id` | Integer | Yes | Foreign key to Service |
 | `quantity` | Integer | Yes | Number of times service was performed (default: 1) |
 | `unit_price` | Decimal(10,2) | No | Price at time of sale (can differ from current service price) |
-| `line_total` | Decimal(10,2) | No | Quantity × Unit Price |
+| `line_total` | Decimal(10,2) | No | Quantity Ã— Unit Price |
 
 **Relationships**: 
 - Many-to-One with Bill
@@ -154,7 +154,7 @@ This comprehensive report documents all user interfaces, data inputs, datasets, 
 
 ### 2.1 Window Properties
 - **Window Title**: "Salon Billing System"
-- **Default Size**: 800×600 pixels
+- **Default Size**: 800Ã—600 pixels
 - **Purpose**: Main navigation hub
 
 ### 2.2 UI Components
@@ -221,7 +221,7 @@ This comprehensive report documents all user interfaces, data inputs, datasets, 
 | Service | No | String | Service name from catalog |
 | Qty | Yes | Integer | Quantity/count (editable in table) |
 | Price | Yes | Decimal | Unit price (editable in table) |
-| Total | Auto-calculated | Decimal | Qty × Price (read-only, auto-updates) |
+| Total | Auto-calculated | Decimal | Qty Ã— Price (read-only, auto-updates) |
 | ID | Hidden | Integer | Service ID (hidden column) |
 
 #### Service Controls
@@ -267,10 +267,10 @@ Subtotal = Sum of all line_total values
 IF discount_type == "Flat (?)":
     discount_amount = discount_value
 ELSE IF discount_type == "Percent (%)":
-    discount_amount = subtotal × (discount_value / 100)
+    discount_amount = subtotal Ã— (discount_value / 100)
 
 total_before_tax = subtotal - discount_amount
-tax_amount = total_before_tax × (tax_percent / 100)
+tax_amount = total_before_tax Ã— (tax_percent / 100)
 total = total_before_tax + tax_amount
 ```
 
@@ -680,7 +680,7 @@ total = total_before_tax + tax_amount
    ?
 8. USER: Adds services to bill (multiple)
    ?
-9. UI: Auto-calculates line totals (Qty × Price)
+9. UI: Auto-calculates line totals (Qty Ã— Price)
    ?
 10. USER: Edits quantity/price in table
     ?
@@ -693,7 +693,7 @@ total = total_before_tax + tax_amount
 14. UI: Calculates final total:
     - Subtotal = Sum of line totals
     - Discount amount = Based on type
-    - Tax amount = (Subtotal - Discount) × Tax%
+    - Tax amount = (Subtotal - Discount) Ã— Tax%
     - Total = Subtotal - Discount + Tax
     ?
 15. USER: Selects payment method

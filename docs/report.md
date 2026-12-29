@@ -1,4 +1,4 @@
-# Salon Billing System — Application Report
+# Salon Billing System â€” Application Report
 
 **Version**: 1.1.0  
 **Repository**: [Billing-Management-System](https://github.com/Shiro-yaksha20/Billing-Management-System)  
@@ -29,7 +29,7 @@
 
 ## 1. Executive Summary
 
-The **Salon Billing System** is a production-ready Windows desktop application built for small-to-medium salon businesses. It provides an end-to-end workflow for creating bills, managing customers and staff, generating branded PDF receipts, and delivering them via WhatsApp — all from a single offline-first desktop interface.
+The **Salon Billing System** is a production-ready Windows desktop application built for small-to-medium salon businesses. It provides an end-to-end workflow for creating bills, managing customers and staff, generating branded PDF receipts, and delivering them via WhatsApp â€” all from a single offline-first desktop interface.
 
 The application follows a **Clean Architecture** pattern with strict separation between UI, service, repository, and infrastructure layers. The codebase is organised across **63 Python source files** comprising approximately **4,700 lines of application code** and **660 lines of test code**, with **28 automated tests** all passing.
 
@@ -66,15 +66,15 @@ Small salons face operational challenges including manual billing errors, lack o
 
 ### 2.3 Core Capabilities
 
-1. **Billing** — Create itemised bills with discount, tax, multiple payment methods
-2. **PDF Receipts** — Generate branded, professional receipts with salon logo, QR codes, and custom footer
-3. **WhatsApp Delivery** — Send PDF receipts to customers via WhatsApp Business API
-4. **Customer Management** — Track customer profiles, notes, preferences, and visit history
-5. **Staff & Service Catalog** — Manage salon staff and a categorised service menu (with CSV bulk import/export)
-6. **Settings & Configuration** — Centralised settings for salon details, tax defaults, and integrations
-7. **Data Export** — Export billing data to Excel (.xlsx) with date range and customer filters
-8. **Backup & Restore** — Local database backups with AES encryption support
-9. **Dashboard** — Real-time daily stats (sales, bills, pending amounts, recent activity)
+1. **Billing** â€” Create itemised bills with discount, tax, multiple payment methods
+2. **PDF Receipts** â€” Generate branded, professional receipts with salon logo, QR codes, and custom footer
+3. **WhatsApp Delivery** â€” Send PDF receipts to customers via WhatsApp Business API
+4. **Customer Management** â€” Track customer profiles, notes, preferences, and visit history
+5. **Staff & Service Catalog** â€” Manage salon staff and a categorised service menu (with CSV bulk import/export)
+6. **Settings & Configuration** â€” Centralised settings for salon details, tax defaults, and integrations
+7. **Data Export** â€” Export billing data to Excel (.xlsx) with date range and customer filters
+8. **Backup & Restore** â€” Local database backups with AES encryption support
+9. **Dashboard** â€” Real-time daily stats (sales, bills, pending amounts, recent activity)
 
 ---
 
@@ -87,21 +87,21 @@ The application implements a **Clean Architecture** (layered architecture) with 
 ```
 ???????????????????????????????????????????????????????????????
 ?                         UI LAYER                            ?
-?   PyQt6 Widgets — Rendering & User Input ONLY              ?
+?   PyQt6 Widgets â€” Rendering & User Input ONLY              ?
 ?   Location: app/ui/                                        ?
 ???????????????????????????????????????????????????????????????
                            ? calls (DTOs only)
                            ?
 ???????????????????????????????????????????????????????????????
 ?                    APPLICATION SERVICES                     ?
-?   Business Logic — Orchestration — Validation              ?
+?   Business Logic â€” Orchestration â€” Validation              ?
 ?   Location: app/services/                                  ?
 ???????????????????????????????????????????????????????????????
                            ? uses (ORM objects)
                            ?
 ???????????????????????????????????????????????????????????????
 ?                       REPOSITORIES                          ?
-?   Data Access — CRUD Operations — Queries                  ?
+?   Data Access â€” CRUD Operations â€” Queries                  ?
 ?   Location: app/repositories/                              ?
 ???????????????????????????????????????????????????????????????
                            ?
@@ -129,10 +129,10 @@ The application implements a **Clean Architecture** (layered architecture) with 
 
 | From ? / To ? | UI | Services | Repos | Infra | Models | DTOs |
 |----------------|:--:|:--------:|:-----:|:-----:|:------:|:----:|
-| **UI**         | —  | ?       | ?    | ?    | ?     | ?   |
-| **Services**   | ? | —        | ?    | ?    | ?*    | ?   |
-| **Repositories**| ?| ?       | —     | ?    | ?     | ?   |
-| **Infrastructure**| ?| ?     | ?    | —     | ?     | ?   |
+| **UI**         | â€”  | ?       | ?    | ?    | ?     | ?   |
+| **Services**   | ? | â€”        | ?    | ?    | ?*    | ?   |
+| **Repositories**| ?| ?       | â€”     | ?    | ?     | ?   |
+| **Infrastructure**| ?| ?     | ?    | â€”     | ?     | ?   |
 
 *\* Services may import Models for type hints only, never for direct queries.*
 
@@ -337,7 +337,7 @@ billing_system/
 | service_id | Integer | FK ? Service | Service rendered |
 | quantity | Integer | Default 1 | Quantity |
 | unit_price | Numeric(10,2) | | Price per unit |
-| line_total | Numeric(10,2) | | quantity × unit_price |
+| line_total | Numeric(10,2) | | quantity Ã— unit_price |
 
 #### Setting
 | Column | Type | Constraints | Description |
@@ -349,10 +349,10 @@ billing_system/
 ### 5.3 Bill Calculation Formula
 
 ```
-Subtotal       = ? (unit_price × quantity) for all items
-Discount       = flat amount  OR  (Subtotal × discount_percent / 100)
+Subtotal       = ? (unit_price Ã— quantity) for all items
+Discount       = flat amount  OR  (Subtotal Ã— discount_percent / 100)
 Taxable Amount = Subtotal ? Discount
-Tax Amount     = Taxable Amount × tax_percent / 100
+Tax Amount     = Taxable Amount Ã— tax_percent / 100
 Total          = Taxable Amount + Tax Amount
 ```
 
@@ -427,7 +427,7 @@ Total          = Taxable Amount + Tax Amount
 | Quick action buttons | ? | New Bill, Customers, Export |
 | Auto-refresh on show | ? | Dashboard refreshes when window is shown |
 
-### 6.5 Settings (SettingsView — 5 Tabs)
+### 6.5 Settings (SettingsView â€” 5 Tabs)
 
 #### General Tab
 | Setting | Status |
@@ -435,8 +435,8 @@ Total          = Taxable Amount + Tax Amount
 | Salon Name | ? |
 | Salon Address | ? |
 | Salon Phone (validated) | ? |
-| GSTIN (validated — 15 alphanumeric) | ? |
-| Default Tax % (validated — 0–100) | ? |
+| GSTIN (validated â€” 15 alphanumeric) | ? |
+| Default Tax % (validated â€” 0â€“100) | ? |
 | Thank You Message | ? |
 | Instagram Handle | ? |
 | Tagline | ? |
@@ -693,7 +693,7 @@ Job 2: Release (windows-latest)
 
 ### 10.2 Build Configuration
 
-- **Spec File**: `SalonBillingSystem.spec` — single-file EXE with all hidden imports declared
+- **Spec File**: `SalonBillingSystem.spec` â€” single-file EXE with all hidden imports declared
 - **Packaging**: PyInstaller with UPX compression, no console window
 - **Hidden Imports**: 50+ explicitly listed (PyQt6, SQLAlchemy, ReportLab, all app modules)
 - **Distribution**: ZIP archive containing the EXE and internal dependencies
@@ -751,7 +751,7 @@ Job 2: Release (windows-latest)
 
 | Feature | Priority | Effort Estimate |
 |---------|----------|-----------------|
-| Google Drive cloud backup | Medium | 2–3 days |
+| Google Drive cloud backup | Medium | 2â€“3 days |
 | Delete staff / delete service | Low | 0.5 day |
 | CSV & PDF export formats | Low | 1 day |
 | Keyboard shortcuts (Ctrl+S, Ctrl+N) | Low | 0.5 day |
@@ -822,7 +822,7 @@ The following legacy files have been **successfully removed** from the active wo
 | Milestone | Target | Deliverables |
 |-----------|--------|--------------|
 | v3.0-alpha | Service layer 100% | All architecture violations fixed |
-| v3.0-beta | All Phase 1–3 features | Full feature set with tests |
+| v3.0-beta | All Phase 1â€“3 features | Full feature set with tests |
 | v3.0-rc1 | 80% test coverage | Regression-safe release candidate |
 | v3.0.0 | Production release | All critical issues resolved |
 

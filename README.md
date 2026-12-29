@@ -1,6 +1,6 @@
 # Billing Management System
 
-A production-ready Windows desktop billing application for service businesses, built with **Python** and **PyQt6**. Manages customers, services, staff, invoicing, PDF receipts, WhatsApp delivery, encrypted backups, and Excel exports — all from a single interface.
+A production-ready Windows desktop billing application for service businesses, built with **Python** and **PyQt6**. Manages customers, services, staff, invoicing, PDF receipts, WhatsApp delivery, encrypted backups, and Excel exports â€” all from a single interface.
 
 [![Release](https://img.shields.io/github/v/release/Shiro-yaksha20/Billing-Management-System)](https://github.com/Shiro-yaksha20/Billing-Management-System/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -21,7 +21,7 @@ A production-ready Windows desktop billing application for service businesses, b
 | **Dashboard** | Today's sales, pending bills, recent transactions at a glance |
 | **Reports** | Export bills to Excel with date/customer filters |
 | **Backups** | Timestamped local backups, optional AES encryption, Google Drive upload |
-| **Settings** | Business details, staff, services, WhatsApp integration — all in one place |
+| **Settings** | Business details, staff, services, WhatsApp integration â€” all in one place |
 
 ---
 
@@ -43,7 +43,7 @@ UI (PyQt6)  ?  Services  ?  Repositories  ?  Infrastructure
 | **DTOs** | `app/dto/` | Immutable data transfer objects (`frozen=True` dataclasses) |
 | **Models** | `app/models.py` | SQLAlchemy ORM model definitions |
 
-Dependencies flow **downward only** — no layer imports from a layer above it.
+Dependencies flow **downward only** â€” no layer imports from a layer above it.
 
 ---
 
@@ -117,7 +117,7 @@ scripts\build_exe.bat
 Pre-built Windows executables are available on the [Releases](https://github.com/Shiro-yaksha20/Billing-Management-System/releases) page.
 
 Each release includes:
-- **`SalonBillingSystem-vX.Y.Z.zip`** — ready-to-run Windows executable
+- **`SalonBillingSystem-vX.Y.Z.zip`** â€” ready-to-run Windows executable
 - **Source code** (zip and tar.gz)
 
 Releases are built automatically by GitHub Actions when a version tag (`vX.Y.Z`) is pushed.
@@ -194,13 +194,13 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for gu
 
 ## License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License â€” see the [LICENSE](LICENSE) file for details.
 
 ---
 
 ## Acknowledgements
 
-- [PyQt6](https://www.riverbankcomputing.com/software/pyqt/) — GUI framework
-- [SQLAlchemy](https://www.sqlalchemy.org/) — ORM
-- [ReportLab](https://www.reportlab.com/) — PDF generation
-- [Meta WhatsApp Cloud API](https://developers.facebook.com/docs/whatsapp/cloud-api) — Messaging
+- [PyQt6](https://www.riverbankcomputing.com/software/pyqt/) â€” GUI framework
+- [SQLAlchemy](https://www.sqlalchemy.org/) â€” ORM
+- [ReportLab](https://www.reportlab.com/) â€” PDF generation
+- [Meta WhatsApp Cloud API](https://developers.facebook.com/docs/whatsapp/cloud-api) â€” Messaging

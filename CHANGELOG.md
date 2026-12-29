@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.2] - 2026-05-26
+
+### Changed
+- Redesigned the receipt PDF with a professional salon layout.
+
+## [3.0.1] - 2026-05-19
+
 ### Changed
 - Default currency fallback now uses the rupee symbol (`\u20B9`) across UI, PDF, and WhatsApp messaging.
 - PDF summary export shows up to 50 bills and includes a truncation note when needed.
@@ -67,24 +74,24 @@ All notable changes to this project will be documented in this file.
 ## [2.0.0] - 2026-02-17
 
 ### Added
-- **Clean architecture** — full separation into UI, Service, Repository, Infrastructure, and DTO layers.
-- **Repository layer** — `BaseRepository` with generic CRUD; dedicated repositories for Bill, Customer, Staff, Service, and Settings.
-- **DTO layer** — immutable frozen dataclasses: `BillData`, `CustomerData`, `StaffData`, `ServiceData`, `ReceiptData`, `BackupInfo`, `RestoreResult`, `DashboardStats`.
-- **Custom exceptions** — `ValidationError`, `CustomerNotFoundError`, `StaffNotFoundError`, `DiscountExceedsSubtotalError`, `NegativeTotalError`, `InsufficientDataError`.
-- **Dashboard** — today's sales, pending bills, recent transactions, and quick actions.
-- **Bill history view** — search and filter past bills by number, customer, date, and payment status.
-- **Customer selection dialog** — searchable customer picker for billing.
-- **Log viewer dialog** — view application logs from the UI.
-- **Encrypted backups** — AES encryption with Fernet and PBKDF2 key derivation (480,000 iterations).
-- **Google Drive backup** — upload/download backups via Google Drive API.
-- **CSV service import/export** — bulk import services with category, variant, display name, and price; automatic pre-import backups.
-- **Database migrations** — safe schema upgrades for service and bill tables.
-- **Comprehensive test suite** — 174 unit tests with ~100% coverage on non-UI code.
+- **Clean architecture** â€” full separation into UI, Service, Repository, Infrastructure, and DTO layers.
+- **Repository layer** â€” `BaseRepository` with generic CRUD; dedicated repositories for Bill, Customer, Staff, Service, and Settings.
+- **DTO layer** â€” immutable frozen dataclasses: `BillData`, `CustomerData`, `StaffData`, `ServiceData`, `ReceiptData`, `BackupInfo`, `RestoreResult`, `DashboardStats`.
+- **Custom exceptions** â€” `ValidationError`, `CustomerNotFoundError`, `StaffNotFoundError`, `DiscountExceedsSubtotalError`, `NegativeTotalError`, `InsufficientDataError`.
+- **Dashboard** â€” today's sales, pending bills, recent transactions, and quick actions.
+- **Bill history view** â€” search and filter past bills by number, customer, date, and payment status.
+- **Customer selection dialog** â€” searchable customer picker for billing.
+- **Log viewer dialog** â€” view application logs from the UI.
+- **Encrypted backups** â€” AES encryption with Fernet and PBKDF2 key derivation (480,000 iterations).
+- **Google Drive backup** â€” upload/download backups via Google Drive API.
+- **CSV service import/export** â€” bulk import services with category, variant, display name, and price; automatic pre-import backups.
+- **Database migrations** â€” safe schema upgrades for service and bill tables.
+- **Comprehensive test suite** â€” 174 unit tests with ~100% coverage on non-UI code.
 - `CONTRIBUTING.md` with development guidelines.
 - `LICENSE` (MIT).
 
 ### Changed
-- **PDF generation** refactored to receive `ReceiptData` DTO instead of querying the database directly — infrastructure layer no longer bypasses the repository.
+- **PDF generation** refactored to receive `ReceiptData` DTO instead of querying the database directly â€” infrastructure layer no longer bypasses the repository.
 - **All monetary fields** use `Decimal` consistently (fixed `CustomerSummary.total_spent` from `float`).
 - **All modules** include `from __future__ import annotations`.
 - **All model classes** have docstrings.
