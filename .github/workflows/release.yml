@@ -57,6 +57,11 @@ jobs:
         run: |
           pyinstaller SalonBillingSystem.spec --noconfirm
 
+      - name: Add the licences
+        shell: powershell
+        run: |
+          Copy-Item LICENSE, licenses -Destination dist/SalonBillingSystem -Recurse -ErrorAction Stop
+
       - name: Zip executable
         shell: powershell
         run: |

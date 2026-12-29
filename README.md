@@ -205,6 +205,8 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for gu
 
 This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
 
+The ready-to-run Windows download also contains PyQt6, which is under the GPL. That download as a whole is distributed under the [GPL, version 3](licenses/GPL-3.0.txt). [More about the licences](licenses/README.txt).
+
 ---
 
 ## Acknowledgements
