@@ -214,5 +214,3 @@ def test_customer_found_however_the_number_is_typed(sample_bill) -> None:
     assert [c.name for c in repo.search("12345 67890")] == ["Test Customer"]
     assert [c.name for c in repo.search("123-456")] == ["Test Customer"]
     assert list(repo.search("---")) == []
-
-
