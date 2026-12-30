@@ -15,7 +15,6 @@ from app.exceptions.business_errors import (
     DiscountExceedsSubtotalError,
     InsufficientDataError,
     StaffNotFoundError,
-    NegativeTotalError,
 )
 from app.exceptions.validation_errors import ValidationError
 from app.models import Bill, BillItem, Customer, Service, Staff
@@ -476,7 +475,7 @@ def test_calculate_tax_over_hundred_percent_raises() -> None:
         service.calculate_tax(Decimal("100"), Decimal("101"))
 
 
-def test_create_bill_negative_total_raises() -> None:
+def test_create_bill_negative_price_raises() -> None:
     service = _service()
     options = BillOptions(
         discount_type="none",
@@ -488,7 +487,7 @@ def test_create_bill_negative_total_raises() -> None:
     )
     items = [BillItemInput(service_id=1, quantity=1, unit_price=Decimal("-50"))]
 
-    with pytest.raises(NegativeTotalError):
+    with pytest.raises(ValidationError):
         service.create_bill(customer_id=1, staff_id=1, items=items, options=options)
 
 

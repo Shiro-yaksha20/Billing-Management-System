@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from contextlib import AbstractContextManager
 from typing import Callable, Iterable, Optional
 
@@ -25,9 +26,12 @@ class CustomerRepository(BaseRepository[Customer]):
             query = db.query(Customer)
             if term:
                 safe_term = escape_like(term)
+                # Numbers are stored without spaces, dashes or brackets.
+                digits = re.sub(r"[\s\-()]", "", term)
+                safe_phone = escape_like(digits if digits.lstrip("+").isdigit() else term)
                 query = query.filter(
                     Customer.name.ilike(f"%{safe_term}%", escape="\\")
-                    | Customer.phone.ilike(f"%{safe_term}%", escape="\\")
+                    | Customer.phone.ilike(f"%{safe_phone}%", escape="\\")
                 )
             return query.order_by(Customer.name).all()
 

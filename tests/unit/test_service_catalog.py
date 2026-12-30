@@ -9,6 +9,7 @@ from typing import Iterable, Optional
 import pytest
 
 from app.exceptions.business_errors import InsufficientDataError
+from app.exceptions.validation_errors import ValidationError
 from app.models import Service
 from app.services.service_catalog import ServiceCatalog
 
@@ -76,11 +77,11 @@ def test_create_service_returns_data() -> None:
     assert created.active is True
 
 
-def test_create_service_accepts_negative_price() -> None:
+@pytest.mark.parametrize("price", ["-5", "NaN", "Infinity", "1e12"])
+def test_create_service_refuses_impossible_price(price) -> None:
     catalog = ServiceCatalog(_StubServiceRepo())
-    created = catalog.create_service("Cut", "", Decimal("-5"), 30)
-
-    assert created.price == Decimal("-5")
+    with pytest.raises(ValidationError):
+        catalog.create_service("Cut", "", Decimal(price), 30)
 
 
 def test_update_service_missing_returns_none() -> None:

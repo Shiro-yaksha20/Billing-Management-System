@@ -12,4 +12,6 @@ Source code
   PyQt6:         https://pypi.org/project/PyQt6/#files
   Qt:            https://download.qt.io/
 
+Receipts use the DejaVu Sans font, under its own licence (DejaVu-Fonts.txt).
+
 The other libraries in the download keep their own licences.

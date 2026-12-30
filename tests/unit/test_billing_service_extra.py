@@ -91,7 +91,7 @@ def test_calculate_discount_flat_equal_subtotal() -> None:
 @pytest.mark.parametrize(
     "subtotal,percent,expected",
     [
-        (Decimal("99.99"), Decimal("12.5"), Decimal("12.49875")),
+        (Decimal("99.99"), Decimal("12.5"), Decimal("12.50")),
         (Decimal("0"), Decimal("0"), Decimal("0")),
     ],
 )
@@ -108,7 +108,7 @@ def test_calculate_tax_fractional_percent() -> None:
 
     result = service.calculate_tax(Decimal("99.99"), Decimal("12.5"))
 
-    assert result == Decimal("12.49875")
+    assert result == Decimal("12.50")
 
 
 def test_calculate_tax_invalid_string_raises() -> None:

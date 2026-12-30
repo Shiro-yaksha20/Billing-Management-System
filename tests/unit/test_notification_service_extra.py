@@ -15,7 +15,7 @@ def test_send_whatsapp_receipt_without_country_code(monkeypatch) -> None:
         def get_secret(self, key: str) -> str | None:
             return "token"
 
-    def _stub_send(to_number, message, settings_service, attachment_path=None):
+    def _stub_send(to_number, message, settings_service, attachment_path=None, template=None):
         captured["to_number"] = to_number
         return True, {"ok": True}
 
@@ -37,7 +37,7 @@ def test_send_whatsapp_receipt_uses_default_template(monkeypatch) -> None:
         def get_secret(self, key: str) -> str | None:
             return "token"
 
-    def _stub_send(to_number, message, settings_service, attachment_path=None):
+    def _stub_send(to_number, message, settings_service, attachment_path=None, template=None):
         captured["message"] = message
         return True, {"ok": True}
 

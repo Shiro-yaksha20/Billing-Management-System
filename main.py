@@ -3,8 +3,12 @@ from __future__ import annotations
 import sys
 
 from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import QApplication
-from app.infrastructure.database import init_db, db_session
+from PyQt6.QtWidgets import QApplication, QMessageBox
+
+from app.infrastructure.database import db_session, init_db, upgrade_db
+from app.infrastructure.logging import logger
+from app.migrate_bill_status_sync import migrate as migrate_bill_status_sync
+from app.migrate_service_schema import migrate_service_table
 from app.repositories import (
     BillRepository,
     CustomerRepository,
@@ -25,65 +29,67 @@ from app.services import (
 from app.services.restore_service import RestoreService
 from app.ui.main_window import MainWindow
 from app.ui.theme import apply_theme
-from app.infrastructure.logging import logger
 
-def main():
-    """Main function to run the application."""
-    logger.info("Application starting...")
+
+def show_unexpected_error(kind, error, trace) -> None:
+    """Log and show an error. Without this, PyQt closes the app without a word."""
+    logger.critical("Unexpected error", exc_info=(kind, error, trace))
+    QMessageBox.critical(
+        None,
+        "Something Went Wrong",
+        f"{kind.__name__}: {error}\n\nYour saved bills are safe. "
+        "Settings > Advanced > View Logs has the details.",
+    )
+
+
+def build_window() -> MainWindow:
+    """Open the database and build the main window."""
+    backup_service = BackupService()
     try:
-        backup_service = BackupService()
-        try:
-            backup_service.create_backup(reason="startup")
-        except Exception as be:
-            logger.warning(f"Startup backup not created: {be}")
+        backup_service.create_backup(reason="startup")
+    except FileNotFoundError:
+        logger.info("First start: no database to back up yet.")
+    except Exception as error:
+        logger.warning("Startup backup not created: %s", error)
 
-        init_db()
-        try:
-            from app.migrate_service_schema import migrate_service_table
-            from app.migrate_bill_status_sync import migrate as migrate_bill_status_sync
+    init_db()
+    upgrade_db()
+    migrate_service_table()
+    migrate_bill_status_sync()
 
-            migrate_service_table()
-            migrate_bill_status_sync()
-        except Exception as migration_error:
-            logger.error(f"Database migration failed: {migration_error}")
+    bill_repo = BillRepository(db_session)
+    customer_repo = CustomerRepository(db_session)
+    staff_repo = StaffRepository(db_session)
+    settings_service = SettingsService(SettingsRepository(db_session))
+    return MainWindow(
+        billing_service=BillingService(bill_repo, customer_repo, staff_repo, settings_service),
+        customer_service=CustomerService(customer_repo, bill_repo),
+        staff_service=StaffService(staff_repo),
+        service_catalog=ServiceCatalog(ServiceRepository(db_session)),
+        report_service=ReportService(bill_repo, settings_service),
+        settings_service=settings_service,
+        notification_service=NotificationService(settings_service),
+        backup_service=backup_service,
+        restore_service=RestoreService(),
+    )
 
-        app = QApplication(sys.argv)
-        app.setFont(QFont("Segoe UI", 10))
-        apply_theme(app)
 
-        session_factory = db_session
-        bill_repo = BillRepository(session_factory)
-        customer_repo = CustomerRepository(session_factory)
-        staff_repo = StaffRepository(session_factory)
-        service_repo = ServiceRepository(session_factory)
-        settings_repo = SettingsRepository(session_factory)
+def main() -> None:
+    """Run the application."""
+    logger.info("Application starting...")
+    app = QApplication(sys.argv)
+    app.setFont(QFont("Segoe UI", 10))
+    apply_theme(app)
+    sys.excepthook = show_unexpected_error
 
-        settings_service = SettingsService(settings_repo)
-        notification_service = NotificationService(settings_service)
-        billing_service = BillingService(bill_repo, customer_repo, staff_repo, settings_service)
-        customer_service = CustomerService(customer_repo, bill_repo)
-        staff_service = StaffService(staff_repo)
-        service_catalog = ServiceCatalog(service_repo)
-        report_service = ReportService(bill_repo, settings_service)
-        restore_service = RestoreService()
-
-        main_window = MainWindow(
-            billing_service=billing_service,
-            customer_service=customer_service,
-            staff_service=staff_service,
-            service_catalog=service_catalog,
-            report_service=report_service,
-            settings_service=settings_service,
-            notification_service=notification_service,
-            backup_service=backup_service,
-            restore_service=restore_service,
-        )
-        main_window.show()
-
-        sys.exit(app.exec())
-    except Exception:
-        logger.critical("An uncaught exception occurred", exc_info=True)
+    try:
+        window = build_window()
+    except Exception as error:
+        show_unexpected_error(type(error), error, error.__traceback__)
         sys.exit(1)
+    window.show()
+    logger.info("Window open.")
+    sys.exit(app.exec())
 
 
 if __name__ == "__main__":

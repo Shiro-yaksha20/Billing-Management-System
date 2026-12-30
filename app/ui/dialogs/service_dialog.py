@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 
 from PyQt6.QtWidgets import QDialog, QFormLayout, QHBoxLayout, QLineEdit, QMessageBox, QPushButton
 
-from ...exceptions.business_errors import InsufficientDataError
+from ...exceptions.validation_errors import ValidationError
 from ...services.service_catalog import ServiceCatalog
 
 
@@ -102,7 +102,7 @@ class ServiceDialog(QDialog):
                     price=price,
                     duration_minutes=duration,
                 )
-        except InsufficientDataError as exc:
+        except ValidationError as exc:
             QMessageBox.warning(self, "Input Error", str(exc))
             return
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Iterable, List
 
 from ..dto.bill_dto import BillData, BillItemInput, BillOptions, DashboardStats
@@ -25,6 +25,14 @@ from ..repositories.staff_repository import StaffRepository
 from .settings_service import SettingsService
 
 
+CENT = Decimal("0.01")
+
+
+def round_money(amount: Decimal) -> Decimal:
+    """Round to two decimals, half up, as it is stored and printed."""
+    return amount.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
 class BillingService:
     """Service for bill creation and calculation."""
 
@@ -44,26 +52,28 @@ class BillingService:
         self, subtotal: Decimal, discount_type: str, discount_value: Decimal
     ) -> Decimal:
         """Calculate discount amount based on type and value."""
+        if not discount_value.is_finite():
+            raise ValidationError("Discount must be a number.")
         if discount_value < 0:
             raise ValidationError("Discount value cannot be negative.")
 
         if discount_type == "flat":
             if discount_value > subtotal:
                 raise DiscountExceedsSubtotalError("Discount cannot exceed subtotal.")
-            return discount_value
+            return round_money(discount_value)
         if discount_type == "percent":
             if discount_value > Decimal("100"):
                 raise ValidationError("Discount percent cannot exceed 100.")
-            return subtotal * (discount_value / Decimal("100"))
+            return round_money(subtotal * discount_value / Decimal("100"))
         if discount_type == "none":
             return Decimal("0")
         raise ValidationError("Invalid discount type.")
 
     def calculate_tax(self, amount: Decimal, tax_percent: Decimal) -> Decimal:
         """Calculate tax amount for a given taxable amount."""
-        if tax_percent < 0 or tax_percent > Decimal("100"):
+        if not tax_percent.is_finite() or not 0 <= tax_percent <= 100:
             raise ValidationError("Tax percent must be between 0 and 100.")
-        return amount * (tax_percent / Decimal("100"))
+        return round_money(amount * tax_percent / Decimal("100"))
 
     def create_bill(
         self,
@@ -74,10 +84,11 @@ class BillingService:
     ) -> BillData:
         """Create a bill with validation and persistence."""
         self._validate_bill_inputs(customer_id, staff_id, items)
+        if options.payment_status not in ("Paid", "Pending"):
+            raise ValidationError("Payment status must be Paid or Pending.")
 
-        subtotal = sum(
-            (item.unit_price * Decimal(item.quantity) for item in items), Decimal("0")
-        )
+        line_totals = [round_money(item.unit_price * item.quantity) for item in items]
+        subtotal = sum(line_totals, Decimal("0"))
         discount_amount = self.calculate_discount(
             subtotal, options.discount_type, options.discount_value
         )
@@ -104,8 +115,7 @@ class BillingService:
             payment_status=options.payment_status,
         )
 
-        for item in items:
-            line_total = item.unit_price * Decimal(item.quantity)
+        for item, line_total in zip(items, line_totals):
             bill.items.append(
                 BillItem(
                     service_id=item.service_id,
@@ -130,6 +140,11 @@ class BillingService:
     ) -> None:
         if not items:
             raise InsufficientDataError("At least one bill item is required.")
+        for item in items:
+            if item.quantity < 1:
+                raise ValidationError("Quantity must be at least 1.")
+            if not item.unit_price.is_finite() or item.unit_price < 0:
+                raise ValidationError("Price must be a number, and not below zero.")
         if not self._customer_repo.get_by_id(customer_id):
             raise CustomerNotFoundError("Customer not found.")
         if not self._staff_repo.get_by_id(staff_id):
@@ -214,6 +229,13 @@ class BillingService:
     def update_whatsapp_status(self, bill_id: int, status: str, error: str | None = None) -> None:
         """Update WhatsApp status for a bill."""
         self._bill_repo.update_whatsapp_status(bill_id, status, error)
+
+    def mark_paid(self, bill_id: int) -> bool:
+        """Mark an unpaid bill as paid."""
+        bill = self._bill_repo.get_by_id(bill_id)
+        if not bill or bill.payment_status != "Pending":
+            raise ValidationError("Only a bill with status Pending can be marked as paid.")
+        return self._bill_repo.update_payment_status(bill_id, "Paid")
 
     def cancel_bill(self, bill_id: int) -> bool:
         """Mark a bill as cancelled in both legacy and primary status fields."""

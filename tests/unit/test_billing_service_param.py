@@ -93,7 +93,7 @@ def test_calculate_discount_flat_param(subtotal: Decimal, amount: Decimal) -> No
         (Decimal("10"), Decimal("5"), Decimal("0.5")),
         (Decimal("10"), Decimal("10"), Decimal("1")),
         (Decimal("50"), Decimal("25"), Decimal("12.5")),
-        (Decimal("99.99"), Decimal("12.5"), Decimal("12.49875")),
+        (Decimal("99.99"), Decimal("12.5"), Decimal("12.50")),
     ],
 )
 def test_calculate_discount_percent_param(
@@ -113,10 +113,10 @@ def test_calculate_discount_percent_param(
         (Decimal("10"), Decimal("5"), Decimal("0.5")),
         (Decimal("10"), Decimal("10"), Decimal("1")),
         (Decimal("50"), Decimal("25"), Decimal("12.5")),
-        (Decimal("99.99"), Decimal("12.5"), Decimal("12.49875")),
+        (Decimal("99.99"), Decimal("12.5"), Decimal("12.50")),
         (Decimal("100"), Decimal("100"), Decimal("100")),
         (Decimal("0"), Decimal("5"), Decimal("0")),
-        (Decimal("1"), Decimal("0.5"), Decimal("0.005")),
+        (Decimal("1"), Decimal("0.5"), Decimal("0.01")),
         (Decimal("20"), Decimal("2.5"), Decimal("0.5")),
         (Decimal("200"), Decimal("1.25"), Decimal("2.5")),
     ],

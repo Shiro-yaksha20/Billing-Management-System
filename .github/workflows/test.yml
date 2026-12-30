@@ -33,3 +33,33 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           QT_QPA_PLATFORM: offscreen
         run: pytest -q --tb=short
+
+  windows-app:
+    # The packaged app once lost all data on closing, which no unit test could see.
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-dev.txt
+
+      - name: Run tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q --tb=short
+
+      - name: Build the app
+        run: pyinstaller SalonBillingSystem.spec --noconfirm
+
+      - name: Start, close and start again, and check that the data is still there
+        run: python scripts/check_packaged_app.py dist/SalonBillingSystem/SalonBillingSystem.exe

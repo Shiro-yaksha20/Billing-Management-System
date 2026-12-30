@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [3.1.0]
+
+### Fixed
+- **The Windows download lost all bills, customers and settings when it was closed.** It kept its database in a temporary folder that Windows removes. Data now lives in `%LOCALAPPDATA%\SalonBillingSystem`, and a build that loses data fails the tests. If you used an earlier download and it closed badly at some point, look for `billing.db` inside `%TEMP%\_MEI...` folders and bring it in with Settings > Advanced > Import Backup.
+- Importing a backup replaced the database with any file, even a photo. The file is now checked first, and a copy of the current data is kept.
+- A price list with a mistake could switch off every service. Nothing changes now unless the file can be read. Files saved by Excel (with its hidden mark, or in the Windows character set) and prices such as `1,200` work.
+- Startup backups pushed out the ones made by hand. A backup is now taken safely while the app is in use. No unencrypted copy stays behind when encryption fails.
+- Discount, tax and total are rounded to two decimals, so the printed parts add up to the total.
+- Receipts: the rupee sign prints on every computer, `&` and `<` in names work, tax such as 2.5% is no longer shown as 2%, a variant is not printed twice, and the made-up address and phone number are gone. The logo, tagline and review link from Settings are now printed.
+- Leaving a half-finished bill and coming back changed the staff member and the tax. A failed customer search left the previous name on screen. Changing the discount type did not update the total. Two variants of one service looked the same.
+- The dashboard's "Still to collect" forgot unpaid bills from earlier days.
+- WhatsApp: Indian numbers that start with 91, and numbers with a leading 0 or another country code, went to the wrong number. A mistake in the message template closed the app. Customers' numbers are no longer written to the log.
+- Unexpected errors closed the app without a word. They are now shown and logged.
+- Databases from the first version get all missing columns.
+- Excel exports have amounts as numbers, and a second sheet with one row per bill. Names that look like formulas stay text.
+- Customers can be found by phone number however it is typed.
+
+### Added
+- Mark a bill as paid, and cancel a bill, from Bill History.
+- WhatsApp approved templates. WhatsApp delivers other messages only within 24 hours of the customer's last message.
+- "Test Connection" asks WhatsApp whether the token works.
+- `BILLING_DATA_DIR` sets another data folder.
+
 ## [3.0.2] - 2026-05-26
 
 ### Changed
@@ -33,7 +56,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - Bill status synchronization migration (`app/migrate_bill_status_sync.py`) and startup execution hook.
-- Final manual verification artifact (`docs/FINAL_MANUAL_VERIFICATION_REPORT.md`).
+- Final manual verification artifact (`docs/archive/FINAL_MANUAL_VERIFICATION_REPORT.md`).
 
 ### Changed
 - Moved bill timestamp defaults to UTC-aware model defaults and UTC-aware bill creation in service flow.

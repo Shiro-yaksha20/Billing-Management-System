@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 from datetime import datetime
 
 from PyQt6.QtCore import QRegularExpression, Qt
-from PyQt6.QtGui import QDoubleValidator, QRegularExpressionValidator
+from PyQt6.QtGui import QRegularExpressionValidator
 from PyQt6.QtWidgets import (
     QFileDialog,
     QFormLayout,
@@ -28,14 +29,15 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ..constants import BACKUP_DIR
+from ..constants import BACKUP_DIR, DATA_DIR
 from ..exceptions.business_errors import StaffNotFoundError
+from ..infrastructure.whatsapp_client import DEFAULT_API_VERSION, check_connection
 from ..services.backup_service import BackupService
 from ..services.restore_service import RestoreService
 from ..services.service_catalog import ServiceCatalog
 from ..services.settings_service import SettingsService
 from ..services.staff_service import StaffService
-from .helpers import confirm_action, sorting_paused
+from .helpers import confirm_action, plain_number_validator, sorting_paused
 from .dialogs.log_viewer_dialog import LogViewerDialog
 from .dialogs.service_dialog import ServiceDialog
 from .dialogs.staff_dialog import StaffDialog
@@ -129,7 +131,7 @@ class SettingsView(QWidget):
         self.business_phone_input.setValidator(QRegularExpressionValidator(phone_regex, self))
         self.business_gstin_input = QLineEdit()
         self.default_tax_percent_input = QLineEdit()
-        self.default_tax_percent_input.setValidator(QDoubleValidator(0.0, 100.0, 2, self))
+        self.default_tax_percent_input.setValidator(plain_number_validator(100.0, self))
         self.currency_symbol_input = QLineEdit()
         self.thank_you_message_input = QLineEdit()
 
@@ -209,7 +211,7 @@ class SettingsView(QWidget):
             return False
 
         phone = self.business_phone_input.text().strip()
-        if phone and not phone.replace("+", "").replace("-", "").replace(" ", "").isdigit():
+        if phone and not re.sub(r"[+\-\s()]", "", phone).isdigit():
             QMessageBox.warning(self, "Invalid Phone", "Phone number contains invalid characters")
             return False
 
@@ -222,7 +224,7 @@ class SettingsView(QWidget):
         self._settings_service.set_setting("business_address", self.business_address_input.toPlainText())
         self._settings_service.set_setting("business_phone", phone)
         self._settings_service.set_setting("business_gstin", gstin)
-        self._settings_service.set_setting("default_tax_percent", str(tax))
+        self._settings_service.set_setting("default_tax_percent", f"{tax:g}")
         self._settings_service.set_setting(
             "currency_symbol",
             self.currency_symbol_input.text().strip() or "\u20B9",
@@ -544,13 +546,13 @@ class SettingsView(QWidget):
         if results["success"]:
             message = (
                 "Import completed successfully!\n\n"
-                f"? Imported: {results['imported']} new services\n"
-                f"? Updated: {results['updated']} existing services\n"
+                f"Imported: {results['imported']} new services\n"
+                f"Updated: {results['updated']} existing services\n"
             )
             if results["deactivated"] > 0:
-                message += f"? Deactivated: {results['deactivated']} old services\n"
+                message += f"Deactivated: {results['deactivated']} old services\n"
             if results["skipped"] > 0:
-                message += f"? Skipped: {results['skipped']} rows with errors\n"
+                message += f"Skipped: {results['skipped']} rows with errors\n"
             QMessageBox.information(self, "Import Successful", message)
         else:
             error_msg = "\n".join(results["errors"][:5])
@@ -599,14 +601,25 @@ class SettingsView(QWidget):
         self.whatsapp_api_version_input = QLineEdit()
         self.whatsapp_country_code_input = QLineEdit()
         self.whatsapp_message_template_input = QTextEdit()
+        self.whatsapp_template_name_input = QLineEdit()
+        self.whatsapp_template_language_input = QLineEdit()
         self.whatsapp_api_token_input = QLineEdit()
         self.whatsapp_api_token_input.setEchoMode(QLineEdit.EchoMode.Password)
 
         layout.addRow("WhatsApp Phone Number ID:", self.whatsapp_phone_id_input)
         layout.addRow("WhatsApp Business Account ID:", self.whatsapp_account_id_input)
-        layout.addRow("API Version (e.g., v15.0):", self.whatsapp_api_version_input)
+        layout.addRow("API Version (e.g., v26.0):", self.whatsapp_api_version_input)
         layout.addRow("Default Country Code (e.g., 91):", self.whatsapp_country_code_input)
         layout.addRow("Message Template:", self.whatsapp_message_template_input)
+        layout.addRow("Approved Template Name:", self.whatsapp_template_name_input)
+        layout.addRow("Template Language (e.g., en):", self.whatsapp_template_language_input)
+        template_note = QLabel(
+            "WhatsApp delivers the message above only to customers who wrote to you in the last "
+            "24 hours. To reach everyone, make a template in WhatsApp Manager with a document "
+            "header and three values (customer, business, total), and put its name here."
+        )
+        template_note.setWordWrap(True)
+        layout.addRow(template_note)
         layout.addRow("WhatsApp API Token:", self.whatsapp_api_token_input)
 
         test_button = QPushButton("Test Connection")
@@ -621,7 +634,7 @@ class SettingsView(QWidget):
             self._settings_service.get_setting("whatsapp_account_id", "")
         )
         self.whatsapp_api_version_input.setText(
-            self._settings_service.get_setting("whatsapp_api_version", "v15.0")
+            self._settings_service.get_setting("whatsapp_api_version", DEFAULT_API_VERSION)
         )
         self.whatsapp_country_code_input.setText(
             self._settings_service.get_setting("whatsapp_country_code", "91")
@@ -632,6 +645,12 @@ class SettingsView(QWidget):
                 "Hi {customer_name}, thank you for visiting {business_name}. "
                 "Your bill total is {currency_symbol}{total}. Your receipt is attached.",
             )
+        )
+        self.whatsapp_template_name_input.setText(
+            self._settings_service.get_setting("whatsapp_template_name", "")
+        )
+        self.whatsapp_template_language_input.setText(
+            self._settings_service.get_setting("whatsapp_template_language", "en")
         )
         if self._settings_service.get_secret("whatsapp_api_token"):
             self.whatsapp_api_token_input.setPlaceholderText(
@@ -652,23 +671,41 @@ class SettingsView(QWidget):
         self._settings_service.set_setting(
             "whatsapp_message_template", self.whatsapp_message_template_input.toPlainText()
         )
-        if self.whatsapp_api_token_input.text():
-            self._settings_service.set_secret("whatsapp_api_token", self.whatsapp_api_token_input.text())
+        self._settings_service.set_setting(
+            "whatsapp_template_name", self.whatsapp_template_name_input.text().strip()
+        )
+        self._settings_service.set_setting(
+            "whatsapp_template_language", self.whatsapp_template_language_input.text().strip()
+        )
+        token = self.whatsapp_api_token_input.text().strip()
+        if token:
+            if self._settings_service.set_secret("whatsapp_api_token", token):
+                self.whatsapp_api_token_input.clear()
+            else:
+                QMessageBox.warning(
+                    self, "Token Not Saved", "Windows did not store the WhatsApp token. See the log."
+                )
 
     def test_whatsapp_connection(self) -> None:
-        token = self._settings_service.get_secret("whatsapp_api_token")
-        phone_id = self.whatsapp_phone_id_input.text()
-
-        if token and phone_id:
-            QMessageBox.information(self, "Connection Test", "WhatsApp token and Phone ID are present.")
-        else:
+        token = self.whatsapp_api_token_input.text().strip() or self._settings_service.get_secret(
+            "whatsapp_api_token"
+        )
+        phone_id = self.whatsapp_phone_id_input.text().strip()
+        if not token or not phone_id:
             QMessageBox.warning(self, "Connection Test", "WhatsApp token or Phone ID is missing.")
+            return
+        success, message = check_connection(
+            token, phone_id, self.whatsapp_api_version_input.text().strip()
+        )
+        show = QMessageBox.information if success else QMessageBox.warning
+        show(self, "Connection Test", message)
 
     def setup_advanced_tab(self) -> None:
         layout = QFormLayout(self.advanced_tab)
 
-        db_location_button = QPushButton("Change Database Location")
-        db_location_button.setEnabled(False)
+        data_folder_label = QLabel(str(DATA_DIR))
+        data_folder_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        data_folder_label.setWordWrap(True)
 
         view_logs_button = QPushButton("View Logs")
         view_logs_button.clicked.connect(self._on_view_logs_clicked)
@@ -679,7 +716,7 @@ class SettingsView(QWidget):
         self._export_backup_button.clicked.connect(self._on_backup_clicked)
         self._restore_backup_button.clicked.connect(self._on_restore_clicked)
 
-        layout.addRow(db_location_button)
+        layout.addRow("Your data is kept in:", data_folder_label)
         layout.addRow(view_logs_button)
         layout.addRow(self._export_backup_button)
         layout.addRow(self._restore_backup_button)
@@ -721,7 +758,8 @@ class SettingsView(QWidget):
         if not confirm_action(
             self,
             "Restore Backup",
-            "This will OVERWRITE your current database. Continue?",
+            "This replaces all current bills, customers and settings with the ones in the backup. "
+            "A copy of the current data is kept in the backups folder. Continue?",
         ):
             return
 

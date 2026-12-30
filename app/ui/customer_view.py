@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from decimal import Decimal
 
 from PyQt6.QtCore import Qt
@@ -87,6 +88,8 @@ class CustomerView(QWidget):
         self.bills_table = QTableWidget()
         self.bills_table.setColumnCount(5)
         self.bills_table.setHorizontalHeaderLabels(["Bill #", "Date", "Total", "Payment", "Status"])
+        self.bills_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.bills_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.bills_table.setSortingEnabled(True)
         self.bills_table.horizontalHeader().setStretchLastSection(True)
         self.bills_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -136,8 +139,12 @@ class CustomerView(QWidget):
             with sorting_paused(self.customer_table):
                 for i, customer in enumerate(customers):
                     self._set_customer_row(i, customer)
+            self.customer_table.setCurrentItem(None)
         finally:
             self.customer_table.blockSignals(False)
+        # The rows moved: do not keep showing the notes and bills of an earlier selection.
+        self.notes_area.clear()
+        self.bills_table.setRowCount(0)
 
     def _set_customer_row(self, row: int, customer: CustomerData) -> None:
         self.customer_table.setItem(row, 0, QTableWidgetItem(customer.name))
@@ -201,7 +208,7 @@ class CustomerView(QWidget):
             QMessageBox.warning(self, "No Bill Selected", "Please select a bill to view.")
             return
         pdf_path = bill.pdf_path
-        if not pdf_path:
+        if not pdf_path or not os.path.exists(pdf_path):
             pdf_path = self._billing_service.generate_receipt(bill.id)
         open_pdf(pdf_path, self, title="Open Receipt")
 

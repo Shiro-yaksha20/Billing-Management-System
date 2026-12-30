@@ -13,7 +13,7 @@ def test_send_whatsapp_receipt_success(monkeypatch) -> None:
         def get_secret(self, key: str) -> str | None:
             return "token"
 
-    def _stub_send(to_number, message, settings_service, attachment_path=None):
+    def _stub_send(to_number, message, settings_service, attachment_path=None, template=None):
         return True, {"ok": True}
 
     monkeypatch.setattr("app.services.notification_service.send_whatsapp_message", _stub_send)
@@ -33,7 +33,7 @@ def test_send_whatsapp_receipt_failure(monkeypatch) -> None:
         def get_secret(self, key: str) -> str | None:
             return "token"
 
-    def _stub_send(to_number, message, settings_service, attachment_path=None):
+    def _stub_send(to_number, message, settings_service, attachment_path=None, template=None):
         return False, {"error": "fail"}
 
     monkeypatch.setattr("app.services.notification_service.send_whatsapp_message", _stub_send)
@@ -59,7 +59,7 @@ def test_send_whatsapp_receipt_formats_message_and_currency(monkeypatch) -> None
         def get_secret(self, key: str) -> str | None:
             return "token"
 
-    def _stub_send(to_number, message, settings_service, attachment_path=None):
+    def _stub_send(to_number, message, settings_service, attachment_path=None, template=None):
         captured["to_number"] = to_number
         captured["message"] = message
         captured["attachment"] = attachment_path
@@ -92,7 +92,7 @@ def test_send_whatsapp_receipt_custom_template(monkeypatch) -> None:
         def get_secret(self, key: str) -> str | None:
             return "token"
 
-    def _stub_send(to_number, message, settings_service, attachment_path=None):
+    def _stub_send(to_number, message, settings_service, attachment_path=None, template=None):
         captured["message"] = message
         return True, {"ok": True}
 
@@ -114,7 +114,7 @@ def test_send_whatsapp_receipt_does_not_double_prepend_country_code(monkeypatch)
         def get_secret(self, key: str) -> str | None:
             return "token"
 
-    def _stub_send(to_number, message, settings_service, attachment_path=None):
+    def _stub_send(to_number, message, settings_service, attachment_path=None, template=None):
         captured["to_number"] = to_number
         return True, {"ok": True}
 
@@ -136,7 +136,7 @@ def test_send_whatsapp_receipt_handles_plus_prefix(monkeypatch) -> None:
         def get_secret(self, key: str) -> str | None:
             return "token"
 
-    def _stub_send(to_number, message, settings_service, attachment_path=None):
+    def _stub_send(to_number, message, settings_service, attachment_path=None, template=None):
         captured["to_number"] = to_number
         return True, {"ok": True}
 
@@ -156,7 +156,7 @@ def test_send_whatsapp_receipt_truncates_error_message(monkeypatch) -> None:
         def get_secret(self, key: str) -> str | None:
             return "token"
 
-    def _stub_send(to_number, message, settings_service, attachment_path=None):
+    def _stub_send(to_number, message, settings_service, attachment_path=None, template=None):
         return False, {"error": "x" * 600}
 
     monkeypatch.setattr("app.services.notification_service.send_whatsapp_message", _stub_send)
@@ -179,7 +179,7 @@ def test_send_whatsapp_receipt_allows_empty_phone(monkeypatch) -> None:
         def get_secret(self, key: str) -> str | None:
             return "token"
 
-    def _stub_send(to_number, message, settings_service, attachment_path=None):
+    def _stub_send(to_number, message, settings_service, attachment_path=None, template=None):
         captured["to_number"] = to_number
         return True, {"ok": True}
 

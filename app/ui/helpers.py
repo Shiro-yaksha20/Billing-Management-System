@@ -10,7 +10,8 @@ from contextlib import contextmanager
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QLocale, Qt
+from PyQt6.QtGui import QDoubleValidator
 from PyQt6.QtWidgets import QMessageBox, QTableWidget, QTableWidgetItem, QWidget
 
 if TYPE_CHECKING:
@@ -22,6 +23,14 @@ if TYPE_CHECKING:
 def format_money(amount: Decimal, currency: str = "\u20B9") -> str:
     """Format a monetary value with a currency symbol."""
     return f"{currency}{amount:,.2f}"
+
+
+def plain_number_validator(top: float, parent: QWidget) -> QDoubleValidator:
+    """Accept 12.50 on every computer, whatever its decimal sign, and refuse 1e5."""
+    validator = QDoubleValidator(0.0, top, 2, parent)
+    validator.setNotation(QDoubleValidator.Notation.StandardNotation)
+    validator.setLocale(QLocale.c())
+    return validator
 
 
 @contextmanager

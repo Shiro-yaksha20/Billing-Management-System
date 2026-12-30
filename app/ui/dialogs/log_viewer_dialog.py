@@ -56,7 +56,7 @@ class LogViewerDialog(QDialog):
             self._log_view.setPlainText("Log file not found.")
             return
         try:
-            self._log_view.setPlainText(log_path.read_text(encoding="utf-8"))
+            self._log_view.setPlainText(log_path.read_text(encoding="utf-8", errors="replace"))
         except Exception as exc:
             self._log_view.setPlainText(f"Failed to read log file: {exc}")
 

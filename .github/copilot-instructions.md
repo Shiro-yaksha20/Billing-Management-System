@@ -1,4 +1,4 @@
-# Salon Billing System � Coding & Architecture Rules
+# Salon Billing System — Coding & Architecture Rules
 
 > **These rules are non-negotiable. Every code change must comply.**
 
@@ -6,11 +6,11 @@
 
 ## 1. Architecture Rules
 
-### 1.1 Layer Hierarchy (Top ? Bottom, Never Reverse)
+### 1.1 Layer Hierarchy (Top → Bottom, Never Reverse)
 
 ```
-UI  ?  Services  ?  Repositories  ?  Infrastructure
-                                   ?  Models
+UI  →  Services  →  Repositories  →  Infrastructure
+                                   →  Models
 ```
 
 - Dependencies flow **downward only**.
@@ -39,7 +39,7 @@ from app.dto.<name> import <DTO>
 from app.exceptions.<name> import <Error>
 from PyQt6.QtWidgets import ...
 
-# FORBIDDEN � never do these
+# FORBIDDEN — never do these
 from app.infrastructure.database import db_session
 from app.models import Bill, Customer  # (for queries)
 from app.repositories.<name> import ...
@@ -120,16 +120,16 @@ from PyQt6 import ...
 | Service | 300 | 15 | 3 repositories |
 | Repository | 200 | 10 | 1 model |
 | DTO | 100 | 0 (data only) | None |
-| Test file | 500 | � | � |
+| Test file | 500 | — | — |
 
 ### 3.2 Method Limits
 
 | Metric | Ideal | Maximum | Fix if Exceeded |
 |--------|-------|---------|-----------------|
 | Lines per method | 15 | 40 | Extract helper methods |
-| Parameters | 3�4 | 5 | Use dataclass or DTO |
-| Cyclomatic complexity | ? 5 | 10 | Refactor logic |
-| Nesting depth | ? 2 | 3 | Use early returns |
+| Parameters | 3–4 | 5 | Use dataclass or DTO |
+| Cyclomatic complexity | ≤ 5 | 10 | Refactor logic |
+| Nesting depth | ≤ 2 | 3 | Use early returns |
 
 ---
 
@@ -208,11 +208,11 @@ Private methods: docstring optional but encouraged for complex logic.
 ### 6.1 Required Pattern
 
 ```python
-# In Services � raise typed exceptions
+# In Services — raise typed exceptions
 raise ValidationError("Discount cannot exceed subtotal")
 raise CustomerNotFoundError("Customer not found.")
 
-# In UI � catch specific exceptions, show user messages
+# In UI — catch specific exceptions, show user messages
 try:
     bill = self._billing_service.create_bill(...)
     QMessageBox.information(self, "Success", f"Bill #{bill.bill_number} saved")
@@ -280,7 +280,7 @@ from typing import List, Optional
 # 2. Third-party imports
 from PyQt6.QtWidgets import QDialog
 
-# 3. Local imports � DTOs, Exceptions, Services
+# 3. Local imports — DTOs, Exceptions, Services
 from app.dto.bill_dto import BillData
 from app.exceptions.business_errors import CustomerNotFoundError
 from app.services.billing_service import BillingService
@@ -291,20 +291,20 @@ logger = logging.getLogger(__name__)
 class MyView(QDialog):
     """Class docstring."""
 
-    # ?? INITIALIZATION ??????????????????????????????????????
+    # --- INITIALIZATION ---
     def __init__(self, ...) -> None: ...
 
-    # ?? PUBLIC METHODS ??????????????????????????????????????
+    # --- PUBLIC METHODS ---
     def refresh(self) -> None: ...
 
-    # ?? PRIVATE METHODS � UI Setup ??????????????????????????
+    # --- PRIVATE METHODS - UI Setup ---
     def _setup_ui(self) -> None: ...
     def _connect_signals(self) -> None: ...
 
-    # ?? PRIVATE METHODS � Data Loading ??????????????????????
+    # --- PRIVATE METHODS - Data Loading ---
     def _load_data(self) -> None: ...
 
-    # ?? PRIVATE METHODS � Event Handlers ????????????????????
+    # --- PRIVATE METHODS - Event Handlers ---
     def _on_save_clicked(self) -> None: ...
 ```
 
@@ -313,7 +313,7 @@ class MyView(QDialog):
 ## 9. DTO Rules
 
 - All DTOs use `@dataclass(frozen=True)`.
-- DTOs contain **no methods** � they are pure data containers.
+- DTOs contain **no methods** — they are pure data containers.
 - DTOs live in `app/dto/`.
 - DTOs never import from services, repositories, UI, or infrastructure.
 
@@ -332,10 +332,10 @@ class MyView(QDialog):
 ## 11. Service Rules
 
 - Services receive repositories (and optionally other services or infrastructure) via constructor.
-- Services convert ORM models ? DTOs before returning data to callers.
+- Services convert ORM models → DTOs before returning data to callers.
 - Services contain **all** validation and business rules.
 - Services raise custom exceptions from `app/exceptions/`.
-- Services never access `db_session` directly � they use repositories.
+- Services never access `db_session` directly — they use repositories.
 
 ---
 
@@ -352,7 +352,7 @@ class MyView(QDialog):
 ## 13. Testing Rules
 
 - Test naming: `test_<method>_<scenario>_<expected>`
-- Test structure: Arrange ? Act ? Assert (AAA pattern)
+- Test structure: Arrange → Act → Assert (AAA pattern)
 - Unit tests use stubs or mocks, never real databases.
 - Integration tests use temporary SQLite databases (`temp_db` fixture).
 - Coverage target: 80% overall, 90% for services.

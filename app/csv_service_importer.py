@@ -17,6 +17,7 @@ Usage:
 from __future__ import annotations
 
 import csv
+import io
 import os
 import shutil
 from datetime import datetime
@@ -45,9 +46,23 @@ def import_services_from_csv(
         "deactivated": 0,
     }
 
-    # Validate file exists
     if not Path(csv_file_path).exists():
         results["errors"].append(f"File not found: {csv_file_path}")
+        return results
+
+    # Read the whole file before touching the price list: a bad file must change nothing.
+    try:
+        rows = _read_rows(csv_file_path, results)
+    except (OSError, UnicodeError, csv.Error) as exc:
+        results["errors"].append(f"Could not read the file: {exc}")
+        logger.error("CSV import failed: %s", exc, exc_info=True)
+        return results
+    if len(results["errors"]) > MAX_IMPORT_ERRORS:
+        results["errors"].insert(0, "Import aborted: too many errors")
+        return results
+    if not rows:
+        if not results["errors"]:
+            results["errors"].append("The file has no services in it.")
         return results
 
     try:
@@ -55,95 +70,84 @@ def import_services_from_csv(
             if clear_existing:
                 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                 backup_file = str(BACKUP_DIR / f"backup_services_{timestamp}.csv")
-                try:
-                    export_services_to_csv(backup_file, service_repo, active_only=False)
-                    logger.warning("Backup created before clearing services: %s", backup_file)
-                except Exception as exc:
+                if not export_services_to_csv(backup_file, service_repo, active_only=False):
                     results["errors"].append("Backup failed prior to clearing existing services")
-                    logger.error("Backup failed: %s", exc, exc_info=True)
                     return results
-
                 results["cleared"] = service_repo.delete_all(db=db)
-                logger.warning(
-                    "DELETED %s existing services - backup at %s",
-                    results["cleared"],
-                    backup_file,
-                )
-
-            if deactivate_existing and not clear_existing:
+                logger.warning("DELETED %s existing services - backup at %s", results["cleared"], backup_file)
+            elif deactivate_existing:
                 results["deactivated"] = service_repo.deactivate_all(db=db)
                 logger.info("Deactivated %s existing services.", results["deactivated"])
 
-            with open(csv_file_path, "r", encoding="utf-8") as file_handle:
-                reader = csv.DictReader(file_handle)
-
-                required_cols = {"category", "service_name", "display_name", "price"}
-                if not required_cols.issubset(reader.fieldnames or []):
-                    missing = required_cols - set(reader.fieldnames or [])
-                    results["errors"].append(f"Missing required columns: {missing}")
-                    return results
-
-                for row_num, row in enumerate(reader, start=2):
-                    try:
-                        display_name = (row.get("display_name") or "").strip()
-                        service_name = (row.get("service_name") or "").strip()
-                        category = (row.get("category") or "").strip() or None
-                        variant = (row.get("variant") or "").strip() or None
-                        notes = (row.get("notes") or "").strip() or None
-
-                        if not display_name or not service_name:
-                            results["errors"].append(
-                                f"Row {row_num}: Missing service_name/display_name"
-                            )
-                            results["skipped"] += 1
-                            continue
-
-                        try:
-                            price = Decimal(row["price"]) if row["price"] else None
-                            if price is not None and price < 0:
-                                raise InvalidOperation("negative price")
-                        except (InvalidOperation, ValueError):
-                            results["errors"].append(
-                                f"Row {row_num}: Invalid price '{row['price']}'"
-                            )
-                            results["skipped"] += 1
-                            continue
-
-                        updated = service_repo.upsert_from_import(
-                            display_name=display_name,
-                            name=service_name,
-                            category=category,
-                            variant=variant,
-                            price=price,
-                            notes=notes,
-                            active=True,
-                            db=db,
-                        )
-                        if updated:
-                            results["updated"] += 1
-                        else:
-                            results["imported"] += 1
-                    except Exception as exc:
-                        results["errors"].append(f"Row {row_num}: {str(exc)}")
-                        results["skipped"] += 1
-                        logger.error("Error importing row %s: %s", row_num, exc)
-                        if len(results["errors"]) > MAX_IMPORT_ERRORS:
-                            results["errors"].insert(0, "Import aborted: too many errors")
-                            return results
+            for row in rows:
+                if service_repo.upsert_from_import(**row, active=True, db=db):
+                    results["updated"] += 1
+                else:
+                    results["imported"] += 1
+                db.flush()
 
         results["success"] = len(results["errors"]) == 0
         logger.info(
-            "CSV import completed: %s imported, %s updated, %s skipped, %s errors",
+            "CSV import completed: %s imported, %s updated, %s skipped",
             results["imported"],
             results["updated"],
             results["skipped"],
-            len(results["errors"]),
         )
     except Exception as exc:
+        results.update(imported=0, updated=0, cleared=0, deactivated=0)
         results["errors"].append(f"Fatal error: {str(exc)}")
         logger.error("CSV import failed: %s", exc, exc_info=True)
 
     return results
+
+
+def _read_rows(csv_file_path: str, results: dict) -> list[dict]:
+    """Return the usable rows, and note the others in results."""
+    raw = Path(csv_file_path).read_bytes()
+    try:
+        content = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        content = raw.decode("cp1252")  # what Excel's plain "CSV" writes on Windows
+    first_line = content.split("\n", 1)[0]
+    delimiter = ";" if first_line.count(";") > first_line.count(",") else ","
+    reader = csv.DictReader(io.StringIO(content, newline=""), delimiter=delimiter)
+
+    required_cols = {"category", "service_name", "display_name", "price"}
+    reader.fieldnames = [(name or "").strip().lower() for name in reader.fieldnames or []]
+    missing = required_cols - set(reader.fieldnames)
+    if missing:
+        results["errors"].append(f"Missing required columns: {', '.join(sorted(missing))}")
+        return []
+
+    rows = []
+    for row_num, row in enumerate(reader, start=2):
+        values = {name: (row.get(name) or "").strip() for name in (*required_cols, "variant", "notes")}
+        error = None
+        price = None
+        if not values["display_name"] or not values["service_name"]:
+            error = f"Row {row_num}: Missing service_name/display_name"
+        elif values["price"]:
+            try:
+                price = Decimal(values["price"].replace(",", "").lstrip("\u20b9$ ").strip())
+            except InvalidOperation:
+                price = Decimal("-1")
+            if not price.is_finite() or price < 0:
+                error = f"Row {row_num}: Invalid price '{values['price']}'"
+        if error:
+            results["errors"].append(error)
+            results["skipped"] += 1
+            continue
+        rows.append(
+            {
+                "display_name": values["display_name"],
+                "name": values["service_name"],
+                "category": values["category"] or None,
+                "variant": values["variant"] or None,
+                "price": price,
+                "notes": values["notes"] or None,
+            }
+        )
+    return rows
 
 
 def export_services_to_csv(
@@ -166,7 +170,7 @@ def export_services_to_csv(
 
         temp_file = str(output_path) + ".tmp"
         try:
-            with open(temp_file, "w", newline="", encoding="utf-8") as file_handle:
+            with open(temp_file, "w", newline="", encoding="utf-8-sig") as file_handle:
                 writer = csv.writer(file_handle)
                 writer.writerow(
                     ["category", "service_name", "variant", "display_name", "price", "notes"]
@@ -178,7 +182,7 @@ def export_services_to_csv(
                             service.name,
                             service.variant or "",
                             service.display_name or service.name,
-                            str(service.price) if service.price else "",
+                            str(service.price) if service.price is not None else "",
                             service.notes or "",
                         ]
                     )

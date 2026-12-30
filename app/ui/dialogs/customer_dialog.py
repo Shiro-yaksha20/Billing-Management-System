@@ -32,6 +32,7 @@ class CustomerDialog(QDialog):
         super().__init__(parent)
         self._customer_service = customer_service
         self._customer_id = customer_id
+        self.saved_customer: CustomerData | None = None
         self.setMinimumSize(420, 300)
 
         scroll = QScrollArea()
@@ -91,9 +92,11 @@ class CustomerDialog(QDialog):
                     notes=notes,
                     last_visit_at=None,
                 )
-                self._customer_service.update_customer(self._customer_id, updated)
+                self.saved_customer = self._customer_service.update_customer(self._customer_id, updated)
             else:
-                self._customer_service.create_customer(name=name, phone=phone, notes=notes)
+                self.saved_customer = self._customer_service.create_customer(
+                    name=name, phone=phone, notes=notes
+                )
         except InsufficientDataError as exc:
             QMessageBox.warning(self, "Input Error", str(exc))
             return

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -12,9 +13,18 @@ from app.services.restore_service import RestoreService
 import app.services.backup_service as backup_service
 
 
-def test_backup_restore_round_trip(temp_db, backup_paths):
+def _dump(path) -> list[str]:
+    """Return everything in a database as SQL."""
+    connection = sqlite3.connect(path)
+    try:
+        return list(connection.iterdump())
+    finally:
+        connection.close()
+
+
+def test_backup_restore_round_trip(temp_db, sample_bill, backup_paths):
     """Validate backup and restore using a temporary database file."""
-    original_bytes = Path(temp_db).read_bytes()
+    original = _dump(temp_db)
 
     backup_info = BackupService().create_backup(reason="test")
     backup_path = Path(backup_info.path)
@@ -24,12 +34,12 @@ def test_backup_restore_round_trip(temp_db, backup_paths):
 
     result = RestoreService().restore_backup(str(backup_path))
     assert result.success
-    assert Path(temp_db).read_bytes() == original_bytes
+    assert _dump(temp_db) == original
 
 
 def test_create_backup_encrypted_round_trip(temp_db, backup_paths):
     """Validate encrypted backup and restore using a temporary database file."""
-    original_bytes = Path(temp_db).read_bytes()
+    original = _dump(temp_db)
 
     backup_info = BackupService().create_backup(reason="test", encrypt=True, password="Secret123!")
     backup_path = Path(backup_info.path)
@@ -43,7 +53,7 @@ def test_create_backup_encrypted_round_trip(temp_db, backup_paths):
         password="Secret123!",
     )
     assert result.success
-    assert Path(temp_db).read_bytes() == original_bytes
+    assert _dump(temp_db) == original
 
 
 def test_create_backup_missing_db_raises(monkeypatch, backup_paths):

@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QDoubleValidator, QIntValidator, QKeySequence, QShortcut, QValidator
+from PyQt6.QtGui import QIntValidator, QKeySequence, QShortcut, QValidator
 from PyQt6.QtWidgets import (
     QComboBox,
     QFormLayout,
@@ -30,15 +30,22 @@ from ..dto.bill_dto import BillItemInput, BillOptions
 from ..dto.customer_dto import CustomerData
 from ..dto.receipt_dto import ReceiptData, ReceiptItemData
 from ..dto.service_dto import ServiceData
+from ..exceptions.business_errors import BusinessError
 from ..exceptions.validation_errors import ValidationError
 from ..infrastructure.pdf_generator import generate_receipt_pdf
-from ..services.billing_service import BillingService
+from ..services.billing_service import BillingService, round_money
 from ..services.customer_service import CustomerService
 from ..services.notification_service import NotificationService
 from ..services.service_catalog import ServiceCatalog
 from ..services.settings_service import SettingsService
 from ..services.staff_service import StaffService
-from .helpers import confirm_action, format_money, open_pdf, send_whatsapp_receipt
+from .helpers import (
+    confirm_action,
+    format_money,
+    open_pdf,
+    plain_number_validator,
+    send_whatsapp_receipt,
+)
 from .dialogs.customer_dialog import CustomerDialog
 from .dialogs.customer_selection_dialog import CustomerSelectionDialog
 
@@ -144,7 +151,6 @@ class BillingView(QWidget):
         self.services_table.setHorizontalHeaderLabels(["Service", "Qty", "Price", "Total", "ID"])
         self.services_table.setColumnHidden(4, True)
         self.services_table.setEditTriggers(QTableWidget.EditTrigger.AllEditTriggers)
-        self.services_table.setSortingEnabled(True)
         self.services_table.horizontalHeader().setStretchLastSection(True)
         self.services_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.services_table.setAlternatingRowColors(True)
@@ -191,9 +197,9 @@ class BillingView(QWidget):
         self.discount_type_combo = QComboBox()
         self.discount_type_combo.addItems([f"Flat ({self._currency_symbol})", "Percent (%)"])
         self.discount_input = QLineEdit("0")
-        self.discount_input.setValidator(QDoubleValidator(0.0, 9999999.99, 2, self))
+        self.discount_input.setValidator(plain_number_validator(9999999.99, self))
         self.tax_input = QLineEdit("0")
-        self.tax_input.setValidator(QDoubleValidator(0.0, 100.0, 2, self))
+        self.tax_input.setValidator(plain_number_validator(100.0, self))
         self.total_label = QLabel(format_money(Decimal("0"), self._currency_symbol))
         self.total_label.setObjectName("bill_total")
         totals_layout.addRow("Subtotal:", self.subtotal_label)
@@ -246,6 +252,7 @@ class BillingView(QWidget):
 
         self.add_service_button.clicked.connect(self.add_service_to_bill)
         self.remove_service_button.clicked.connect(self.remove_service_from_bill)
+        self.discount_type_combo.currentIndexChanged.connect(self.update_totals)
         self.discount_input.textChanged.connect(self.update_totals)
         self.tax_input.textChanged.connect(self.update_totals)
         self.services_table.cellChanged.connect(self.update_totals_from_table)
@@ -262,16 +269,23 @@ class BillingView(QWidget):
         ]
 
     def refresh(self) -> None:
+        self._currency_symbol = self._settings_service.get_setting("currency_symbol", "\u20B9") or "\u20B9"
+        self.discount_type_combo.setItemText(0, f"Flat ({self._currency_symbol})")
         self.load_staff()
         self.load_services()
-        self._load_default_tax()
-        self._update_progress_status()
+        if not self.selected_customer and self.services_table.rowCount() == 0:
+            self._load_default_tax()
+        self.update_totals()
 
     def load_staff(self) -> None:
+        chosen = self.staff_combo.currentData()
         self.staff_combo.clear()
         staff_list = self._staff_service.list_active_staff()
         for staff in staff_list:
             self.staff_combo.addItem(staff.name, staff.id)
+        # Coming back to a half-finished bill must not hand it to someone else.
+        if chosen is not None:
+            self.staff_combo.setCurrentIndex(self.staff_combo.findData(chosen))
 
     def load_services(self) -> None:
         self.category_combo.blockSignals(True)
@@ -332,7 +346,7 @@ class BillingView(QWidget):
         customers = self._customer_service.search_customers(search_term)
         if not customers:
             QMessageBox.information(self, "Customer Not Found", "No customer found with that name or phone number.")
-            self.selected_customer = None
+            self._forget_customer()
             return
 
         if len(customers) == 1:
@@ -347,8 +361,15 @@ class BillingView(QWidget):
 
     def create_new_customer(self) -> None:
         dialog = CustomerDialog(self._customer_service, self)
-        if dialog.exec():
-            self.search_customer()
+        if dialog.exec() and dialog.saved_customer:
+            self._apply_selected_customer(dialog.saved_customer)
+
+    def _forget_customer(self) -> None:
+        self.selected_customer = None
+        self.customer_name_label.setText("Name: ")
+        self.customer_phone_label.setText("Phone: ")
+        self.customer_notes_area.clear()
+        self._update_progress_status()
 
     def _apply_selected_customer(self, customer: CustomerData) -> None:
         self.selected_customer = customer
@@ -369,13 +390,11 @@ class BillingView(QWidget):
             QMessageBox.warning(self, "Error", "Service not found.")
             return
 
-        was_sorting_enabled = self.services_table.isSortingEnabled()
-        self.services_table.setSortingEnabled(False)
         self.services_table.blockSignals(True)
         try:
             row_position = self.services_table.rowCount()
             self.services_table.insertRow(row_position)
-            service_item = QTableWidgetItem(service.name or "")
+            service_item = QTableWidgetItem(service.display_name or service.name or "")
             service_item.setFlags(service_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self.services_table.setItem(row_position, 0, service_item)
 
@@ -395,7 +414,6 @@ class BillingView(QWidget):
             self.services_table.setItem(row_position, 4, id_item)
         finally:
             self.services_table.blockSignals(False)
-            self.services_table.setSortingEnabled(was_sorting_enabled)
         self.update_totals()
         self._update_progress_status()
 
@@ -437,30 +455,40 @@ class BillingView(QWidget):
         self.subtotal_label.setText(format_money(subtotal, self._currency_symbol))
 
         try:
-            discount_value = Decimal(self.discount_input.text())
-        except Exception:
+            discount_value = self._number(self.discount_input, "Discount")
+        except ValidationError:
             discount_value = Decimal("0")
 
         discount_amount = Decimal("0")
         if self.discount_type_combo.currentIndex() == 0:
-            discount_amount = min(discount_value, subtotal)
+            discount_amount = round_money(min(discount_value, subtotal))
             self.discount_input.setStyleSheet("" if discount_value <= subtotal else "background-color: #ffcccc;")
         else:
             capped_percent = min(discount_value, Decimal("100"))
-            discount_amount = subtotal * (capped_percent / Decimal("100"))
+            discount_amount = round_money(subtotal * capped_percent / Decimal("100"))
             self.discount_input.setStyleSheet("" if discount_value <= Decimal("100") else "background-color: #ffcccc;")
 
         try:
-            tax_percent = Decimal(self.tax_input.text())
-        except Exception:
+            tax_percent = self._number(self.tax_input, "Tax")
+        except ValidationError:
             tax_percent = Decimal("0")
 
         total = subtotal - discount_amount
-        tax_amount = total * (tax_percent / Decimal("100"))
-        total += tax_amount
+        total += round_money(total * tax_percent / Decimal("100"))
 
         self.total_label.setText(format_money(total, self._currency_symbol))
         self._update_progress_status()
+
+    @staticmethod
+    def _number(field: QLineEdit, label: str) -> Decimal:
+        """Read a number field; an empty one counts as zero."""
+        try:
+            value = Decimal(field.text().strip() or "0")
+        except InvalidOperation:
+            value = Decimal("NaN")
+        if not value.is_finite() or not 0 <= value < Decimal("100000000"):
+            raise ValidationError(f"{label} is not a number this bill can use: {field.text()}")
+        return value
 
     def _collect_items_from_table(self) -> list[BillItemInput]:
         items = []
@@ -497,8 +525,8 @@ class BillingView(QWidget):
             items = self._collect_items_from_table()
             options = BillOptions(
                 discount_type="flat" if self.discount_type_combo.currentIndex() == 0 else "percent",
-                discount_value=Decimal(self.discount_input.text() or "0"),
-                tax_percent=Decimal(self.tax_input.text() or "0"),
+                discount_value=self._number(self.discount_input, "Discount"),
+                tax_percent=self._number(self.tax_input, "Tax"),
                 payment_method=self.payment_method_combo.currentText(),
                 transaction_id=self.transaction_id_input.text().strip() or None,
                 payment_status=self.payment_status_combo.currentText(),
@@ -509,7 +537,7 @@ class BillingView(QWidget):
                 items=items,
                 options=options,
             )
-        except ValidationError as exc:
+        except (ValidationError, BusinessError) as exc:
             QMessageBox.warning(self, "Validation Error", str(exc))
             return
 
@@ -521,14 +549,11 @@ class BillingView(QWidget):
         self._clear_form()
 
     def _clear_form(self) -> None:
-        self.selected_customer = None
-        self.customer_name_label.setText("")
-        self.customer_phone_label.setText("")
+        self._forget_customer()
         self.customer_search_input.clear()
-        if hasattr(self, "customer_notes_area"):
-            self.customer_notes_area.clear()
-        self._customer_status_label.setText("Customer: Pending")
         self.services_table.setRowCount(0)
+        self.discount_type_combo.setCurrentIndex(0)
+        self._load_default_tax()
         self.discount_input.setText("0")
         self.transaction_id_input.clear()
         self.payment_method_combo.setCurrentText("Cash")
@@ -572,7 +597,7 @@ class BillingView(QWidget):
                 customer_name=self.selected_customer.name if self.selected_customer else None,
             )
         except Exception as exc:
-            self._billing_service.update_whatsapp_status(bill.id, "Error", str(exc))
+            self._billing_service.update_whatsapp_status(bill.id, "Failed", str(exc))
             QMessageBox.critical(self, "Error", f"An error occurred: {exc}")
 
     def _load_default_tax(self) -> None:
@@ -624,16 +649,16 @@ class BillingView(QWidget):
                     )
                 )
 
-            discount_value = Decimal(self.discount_input.text() or "0")
+            discount_value = self._number(self.discount_input, "Discount")
             if self.discount_type_combo.currentIndex() == 0:
-                discount_amount = min(discount_value, subtotal)
+                discount_amount = round_money(min(discount_value, subtotal))
             else:
                 capped_percent = min(discount_value, Decimal("100"))
-                discount_amount = subtotal * (capped_percent / Decimal("100"))
+                discount_amount = round_money(subtotal * capped_percent / Decimal("100"))
 
             taxable_total = subtotal - discount_amount
-            tax_percent = Decimal(self.tax_input.text() or "0")
-            tax_amount = taxable_total * (tax_percent / Decimal("100"))
+            tax_percent = self._number(self.tax_input, "Tax")
+            tax_amount = round_money(taxable_total * tax_percent / Decimal("100"))
             total = taxable_total + tax_amount
 
             receipt = ReceiptData(

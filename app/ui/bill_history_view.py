@@ -32,7 +32,7 @@ from ..dto.bill_dto import BillData
 from ..services.billing_service import BillingService
 from ..services.notification_service import NotificationService
 from ..services.settings_service import SettingsService
-from .helpers import MoneyItem, open_pdf, send_whatsapp_receipt, sorting_paused
+from .helpers import MoneyItem, confirm_action, open_pdf, send_whatsapp_receipt, sorting_paused
 
 
 class BillHistoryView(QWidget):
@@ -97,6 +97,7 @@ class BillHistoryView(QWidget):
         self._payment_status_combo.addItem("All", None)
         self._payment_status_combo.addItem("Paid", "Paid")
         self._payment_status_combo.addItem("Pending", "Pending")
+        self._payment_status_combo.addItem("Cancelled", "Cancelled")
 
         self._payment_method_combo = QComboBox()
         self._payment_method_combo.addItem("All", None)
@@ -145,9 +146,14 @@ class BillHistoryView(QWidget):
         self._resend_button = QPushButton("Resend WhatsApp")
         self._resend_button.setObjectName("btn_primary")
         self._print_button = QPushButton("Print")
+        self._mark_paid_button = QPushButton("Mark as Paid")
+        self._cancel_button = QPushButton("Cancel Bill")
+        self._cancel_button.setObjectName("btn_danger")
         action_layout.addWidget(self._view_pdf_button)
         action_layout.addWidget(self._resend_button)
         action_layout.addWidget(self._print_button)
+        action_layout.addWidget(self._mark_paid_button)
+        action_layout.addWidget(self._cancel_button)
         layout.addLayout(action_layout)
 
     def _connect_signals(self) -> None:
@@ -156,6 +162,8 @@ class BillHistoryView(QWidget):
         self._view_pdf_button.clicked.connect(self._view_pdf)
         self._resend_button.clicked.connect(self._resend_whatsapp)
         self._print_button.clicked.connect(self._print_pdf)
+        self._mark_paid_button.clicked.connect(self._mark_paid)
+        self._cancel_button.clicked.connect(self._cancel_bill)
 
     def _load_bills(self) -> None:
         bill_number = self._bill_number_input.text().strip() or None
@@ -181,6 +189,9 @@ class BillHistoryView(QWidget):
         self._populate_table(bills)
 
     def _populate_table(self, bills: list[BillData]) -> None:
+        self._bills_table.setCurrentItem(None)
+        self._selected_bill = None
+        self._update_buttons()
         with sorting_paused(self._bills_table):
             self._bills_table.setRowCount(len(bills))
             for row, bill in enumerate(bills):
@@ -211,6 +222,29 @@ class BillHistoryView(QWidget):
             self._selected_bill = None
             return
         self._selected_bill = item.data(Qt.ItemDataRole.UserRole)
+        self._update_buttons()
+
+    def _update_buttons(self) -> None:
+        status = self._selected_bill.payment_status if self._selected_bill else None
+        self._mark_paid_button.setEnabled(status == "Pending")
+        self._cancel_button.setEnabled(status in ("Paid", "Pending"))
+
+    def _mark_paid(self) -> None:
+        bill = self._selected_bill
+        if bill and confirm_action(self, "Mark as Paid", f"Mark bill {bill.bill_number} as paid?"):
+            self._billing_service.mark_paid(bill.id)
+            self._load_bills()
+
+    def _cancel_bill(self) -> None:
+        bill = self._selected_bill
+        if bill and confirm_action(
+            self,
+            "Cancel Bill",
+            f"Cancel bill {bill.bill_number}? It stays in the list but no longer counts as a sale. "
+            "This cannot be undone.",
+        ):
+            self._billing_service.cancel_bill(bill.id)
+            self._load_bills()
 
     def _view_pdf(self) -> None:
         bill = self._selected_bill

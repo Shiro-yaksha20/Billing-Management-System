@@ -3,7 +3,7 @@
 a = Analysis(['main.py'],
              pathex=[],
              binaries=[],
-             datas=[('app', 'app')],
+             datas=[('app/assets', 'app/assets'), ('app/ui/chevron.svg', 'app/ui')],
              hiddenimports=[
                  # Keyring backend (Windows)
                  'keyring.backends.Windows',
@@ -110,25 +110,21 @@ a = Analysis(['main.py'],
              noarchive=False)
 pyz = PYZ(a.pure, a.zipped_data,
              cipher=None)
+# A folder build, not one file: a one-file app unpacks to a temporary folder at every start.
 exe = EXE(pyz,
           a.scripts,
-          a.binaries,
-          a.zipfiles,
-          a.datas,
           [],
+          exclude_binaries=True,
           name='SalonBillingSystem',
           debug=False,
           bootloader_ignore_signals=False,
           strip=False,
-          upx=True,
-          upx_exclude=[],
-          runtime_tmpdir=None,
-          console=False )
+          upx=False,
+          console=False)
 coll = COLLECT(exe,
                a.binaries,
                a.zipfiles,
                a.datas,
                strip=False,
-               upx=True,
-               upx_exclude=[],
+               upx=False,
                name='SalonBillingSystem')

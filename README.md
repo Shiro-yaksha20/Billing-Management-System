@@ -15,14 +15,15 @@ A Windows billing app for salons and other service businesses. Pick a customer, 
 | Category | Highlights |
 |----------|-----------|
 | **Billing** | Create itemised bills, apply flat/percent discounts, calculate GST, select payment method |
-| **PDF Receipts** | Auto-generated receipts with business branding, GST number, and Instagram handle |
+| **PDF Receipts** | Auto-generated receipts with business branding, logo, GST number, and Instagram handle |
 | **WhatsApp** | Send PDF receipts to customers via the Meta Cloud API |
 | **Customers** | Add, edit, search, view visit history and spending summary |
 | **Services** | Category-based catalog with variants, CSV bulk import/export |
 | **Staff** | Manage stylists, assign to bills |
-| **Dashboard** | Today's sales, pending bills, recent transactions at a glance |
-| **Reports** | Export bills to Excel with date/customer filters |
-| **Backups** | Timestamped local backups, optional AES encryption, Google Drive upload |
+| **Bill history** | Search, reprint, mark as paid, cancel |
+| **Dashboard** | Today's sales, everything still to collect, recent transactions at a glance |
+| **Reports** | Export bills to Excel, CSV or a PDF summary with date/customer filters |
+| **Backups** | A backup at every start, export and import from Settings (encryption and Google Drive upload are in the code, without a screen yet) |
 | **Settings** | Business details, staff, services, WhatsApp integration — all in one place |
 
 | New bill | Bill history |
@@ -102,6 +103,17 @@ python main.py
 3. Add your **staff members** and **services** (or import services from a CSV).
 4. Optionally configure **WhatsApp** under the Integrations tab.
 
+### Where your data is
+
+The Windows download keeps the database, receipts, backups and logs in `%LOCALAPPDATA%\SalonBillingSystem`. Run from source, they are in the project folder. Set `BILLING_DATA_DIR` to use another folder. Settings > Advanced shows the current one.
+
+> [!WARNING]
+> Versions 3.0.2 and earlier of the Windows download **lose their data when closed**. Use 3.1.0 or later.
+
+### WhatsApp
+
+WhatsApp delivers ordinary messages only to customers who wrote to you in the last 24 hours ([Meta's rule](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages)). To send receipts to everyone, make a message template in WhatsApp Manager with a document header and three body values (customer, business, total). Once Meta approves it, put its name under Settings > Integrations.
+
 ---
 
 ## Building from Source
@@ -134,7 +146,7 @@ Releases are built automatically by GitHub Actions when a version tag (`vX.Y.Z`)
 ### Creating a New Release
 
 ```bash
-# 1. Bump version in app/__init__.py
+# 1. Bump the version in app/__init__.py and update CHANGELOG.md
 # 2. Commit and push
 git add -A
 git commit -m "chore: bump version to vX.Y.Z"
@@ -168,7 +180,7 @@ GitHub Actions will build the `.exe`, package it, and publish a GitHub Release.
 │   ├── integration/         # Database integration tests
 │   ├── e2e/                 # End-to-end workflow tests
 ├── scripts/                 # Build utilities
-├── docs/                    # Documentation and plans
+├── docs/                    # CSV import guide, screenshots, old notes
 ├── main.py                  # Application entry point
 ├── requirements.txt         # Production dependencies
 ├── requirements-dev.txt     # Development dependencies
@@ -191,7 +203,7 @@ python -m pytest
 python -m pytest --cov=app --cov-report=term-missing
 ```
 
-**Current status:** 356 automated tests.
+**Current status:** 432 automated tests, run on Linux and Windows. On Windows, every push also builds the app, starts it twice and checks that its data is still there.
 
 ---
 

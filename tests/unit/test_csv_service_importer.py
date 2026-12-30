@@ -117,20 +117,16 @@ def test_import_services_deactivate_existing(temp_db, tmp_path) -> None:
 
 def test_import_services_aborts_on_max_errors(temp_db, tmp_path) -> None:
     csv_path = tmp_path / "services.csv"
-    rows = ["category,service_name,variant,display_name,price,notes"]
-    rows.extend(["Hair,Cut,,Hair - Cut,10,"] * 12)
+    rows = ["category,service_name,variant,display_name,price,notes", "Hair,Good,,Good,10,"]
+    rows.extend(["Hair,Cut,,Hair - Cut,abc,"] * 12)
     csv_path.write_text("\n".join(rows), encoding="utf-8")
-
-    class _FailingRepo(ServiceRepository):
-        def upsert_from_import(self, *args, **kwargs):
-            raise RuntimeError("boom")
-
-    repo = _FailingRepo(infra_db.db_session)
+    repo = ServiceRepository(infra_db.db_session)
 
     results = import_services_from_csv(str(csv_path), service_repo=repo, deactivate_existing=False)
 
     assert results["success"] is False
     assert "Import aborted" in results["errors"][0]
+    assert list(repo.list_active()) == []
 
 
 def test_export_services_to_csv_permission_error(temp_db, tmp_path, monkeypatch) -> None:
@@ -157,10 +153,7 @@ def test_import_services_backup_failure(temp_db, tmp_path, monkeypatch) -> None:
     )
     repo = ServiceRepository(infra_db.db_session)
 
-    def _fail_export(*args, **kwargs):
-        raise RuntimeError("fail")
-
-    monkeypatch.setattr("app.csv_service_importer.export_services_to_csv", _fail_export)
+    monkeypatch.setattr("app.csv_service_importer.export_services_to_csv", lambda *a, **k: False)
 
     results = import_services_from_csv(
         str(csv_path),

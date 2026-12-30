@@ -8,6 +8,7 @@ from typing import List, Optional
 from ..csv_service_importer import export_services_to_csv, import_services_from_csv
 from ..dto.service_dto import ServiceData
 from ..exceptions.business_errors import InsufficientDataError
+from ..exceptions.validation_errors import ValidationError
 from ..models import Service
 from ..repositories.service_repository import ServiceRepository
 
@@ -43,8 +44,7 @@ class ServiceCatalog:
         variant: Optional[str] = None,
         display_name: Optional[str] = None,
     ) -> ServiceData:
-        if not name.strip():
-            raise InsufficientDataError("Service name is required.")
+        self._validate(name, price, duration_minutes)
 
         normalized_name = name.strip()
         normalized_variant = variant.strip() if variant else None
@@ -80,6 +80,7 @@ class ServiceCatalog:
         variant: Optional[str] = None,
         display_name: Optional[str] = None,
     ) -> Optional[ServiceData]:
+        self._validate(name, price, duration_minutes)
         normalized_name = name.strip()
         normalized_variant = variant.strip() if variant else None
         resolved_display_name = (display_name or "").strip()
@@ -116,6 +117,15 @@ class ServiceCatalog:
 
     def export_to_csv(self, path: str, active_only: bool) -> bool:
         return export_services_to_csv(path, service_repo=self._service_repo, active_only=active_only)
+
+    @staticmethod
+    def _validate(name: str, price: Optional[Decimal], duration_minutes: Optional[int]) -> None:
+        if not name.strip():
+            raise InsufficientDataError("Service name is required.")
+        if price is not None and not (price.is_finite() and 0 <= price < Decimal("100000000")):
+            raise ValidationError("Price must be a number from 0 to 99,999,999.")
+        if duration_minutes is not None and duration_minutes < 0:
+            raise ValidationError("Duration cannot be negative.")
 
     @staticmethod
     def _to_service_data(service: Service) -> ServiceData:

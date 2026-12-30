@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from sqlalchemy import create_engine
 
+from app.models import Base
 from app.services.restore_service import RestoreService
 import app.services.restore_service as restore_service
 
 
+def make_backup(path) -> None:
+    engine = create_engine(f"sqlite:///{path}")
+    Base.metadata.create_all(engine)
+    engine.dispose()
+
+
 def test_restore_backup_requires_password(tmp_path, monkeypatch) -> None:
     backup_path = tmp_path / "backup.db"
-    backup_path.write_text("data", encoding="utf-8")
+    make_backup(backup_path)
     monkeypatch.setattr(restore_service, "DATABASE_FILE", str(tmp_path / "db.sqlite"))
 
     service = RestoreService()
@@ -22,7 +29,7 @@ def test_restore_backup_requires_password(tmp_path, monkeypatch) -> None:
 
 def test_restore_backup_decrypt_failure(tmp_path, monkeypatch) -> None:
     backup_path = tmp_path / "backup.db"
-    backup_path.write_text("data", encoding="utf-8")
+    make_backup(backup_path)
     monkeypatch.setattr(restore_service, "DATABASE_FILE", str(tmp_path / "db.sqlite"))
 
     def _decrypt_file(source, dest, password):
@@ -39,12 +46,12 @@ def test_restore_backup_decrypt_failure(tmp_path, monkeypatch) -> None:
 
 def test_restore_backup_decrypt_success_cleans_temp(tmp_path, monkeypatch) -> None:
     backup_path = tmp_path / "backup.db"
-    backup_path.write_text("data", encoding="utf-8")
+    make_backup(backup_path)
     db_path = tmp_path / "db.sqlite"
     monkeypatch.setattr(restore_service, "DATABASE_FILE", str(db_path))
 
     def _decrypt_file(source, dest, password):
-        Path(dest).write_text("data", encoding="utf-8")
+        make_backup(dest)
         return True
 
     monkeypatch.setattr(restore_service, "decrypt_file", _decrypt_file)
@@ -58,13 +65,13 @@ def test_restore_backup_decrypt_success_cleans_temp(tmp_path, monkeypatch) -> No
 
 def test_restore_backup_copy_failure(tmp_path, monkeypatch) -> None:
     backup_path = tmp_path / "backup.db"
-    backup_path.write_text("data", encoding="utf-8")
+    make_backup(backup_path)
     monkeypatch.setattr(restore_service, "DATABASE_FILE", str(tmp_path / "db.sqlite"))
 
     def _copy(source, dest):
         raise OSError("fail")
 
-    monkeypatch.setattr("shutil.copy2", _copy)
+    monkeypatch.setattr(restore_service, "copy_database", _copy)
 
     service = RestoreService()
     result = service.restore_backup(str(backup_path))
@@ -99,7 +106,7 @@ def test_restore_from_cloud_download_success(tmp_path, monkeypatch) -> None:
 
     class _StubAdapter:
         def download_file(self, file_id, local_path):
-            Path(local_path).write_text("data", encoding="utf-8")
+            make_backup(local_path)
             return True
 
     service = RestoreService(_StubAdapter())
@@ -111,7 +118,7 @@ def test_restore_from_cloud_download_success(tmp_path, monkeypatch) -> None:
 
 def test_restore_from_file_delegates(tmp_path, monkeypatch) -> None:
     backup_path = tmp_path / "backup.db"
-    backup_path.write_text("data", encoding="utf-8")
+    make_backup(backup_path)
     monkeypatch.setattr(restore_service, "DATABASE_FILE", str(tmp_path / "db.sqlite"))
 
     service = RestoreService()

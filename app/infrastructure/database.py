@@ -29,6 +29,26 @@ def init_db() -> None:
     Base.metadata.create_all(bind=engine)
 
 
+# Columns added after the first release: create_all() never changes a table that exists.
+ADDED_COLUMNS = (
+    ("bill", "transaction_id", "VARCHAR"),
+    ("bill", "payment_status", "VARCHAR"),
+    ("service", "category", "VARCHAR"),
+    ("service", "variant", "VARCHAR"),
+    ("service", "display_name", "VARCHAR"),
+    ("service", "notes", "TEXT"),
+)
+
+
+def upgrade_db() -> None:
+    """Bring a database made by an older version up to date."""
+    with engine.begin() as connection:
+        for table, column, kind in ADDED_COLUMNS:
+            columns = {row[1] for row in connection.exec_driver_sql(f"PRAGMA table_info({table})")}
+            if columns and column not in columns:
+                connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+
+
 @contextmanager
 def db_session():
     """Provide a transactional scope around operations."""

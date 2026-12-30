@@ -3,19 +3,23 @@
 from __future__ import annotations
 
 import os
+import re
 from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
     HRFlowable,
+    Image,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
@@ -23,7 +27,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from ..constants import RECEIPTS_DIR
+from ..constants import ASSETS_DIR, RECEIPTS_DIR
 from ..dto.receipt_dto import ReceiptData
 from .logging import logger
 
@@ -31,7 +35,7 @@ if TYPE_CHECKING:
     from ..services.settings_service import SettingsService
 
 try:
-    pdfmetrics.registerFont(TTFont("DejaVuSans", "DejaVuSans.ttf"))
+    pdfmetrics.registerFont(TTFont("DejaVuSans", str(ASSETS_DIR / "DejaVuSans.ttf")))
     DEFAULT_FONT = "DejaVuSans"
 except Exception:
     DEFAULT_FONT = "Helvetica"
@@ -120,6 +124,29 @@ def _divider(color=ACCENT, thickness=0.75):
     )
 
 
+def _text(value: object) -> str:
+    """Escape a value for Paragraph, which reads its text as markup."""
+    return escape(str(value or "")).replace("\n", "<br/>")
+
+
+def _percent(value: Decimal) -> str:
+    """Write 18.00 as 18 and 2.50 as 2.5."""
+    return re.sub(r"\.?0+$", "", f"{value:.2f}")
+
+
+def _logo(path: str | None) -> Image | None:
+    """Return the logo at a size that fits the header, or None if it cannot be read."""
+    if not path or not os.path.exists(path):
+        return None
+    try:
+        width, height = ImageReader(path).getSize()
+        scale = min(2.4 * inch / width, 0.9 * inch / height)
+        return Image(path, width=width * scale, height=height * scale)
+    except Exception as exc:
+        logger.warning("Logo left out of the receipt: %s", exc)
+        return None
+
+
 def generate_receipt_pdf(
     receipt: ReceiptData,
     settings_service: SettingsService,
@@ -161,30 +188,37 @@ def generate_receipt_pdf(
 
     def _money(value: Decimal | None) -> str:
         amount = value if value is not None else Decimal("0")
-        return f"{currency_symbol}{amount:,.2f}"
+        return _text(f"{currency_symbol}{amount:,.2f}")
 
     # ── Preview banner ──────────────────────────────────────────────
     if is_preview:
-        story.append(Paragraph("⚠ PREVIEW — NOT A RECEIPT", s["preview_banner"]))
+        story.append(Paragraph("PREVIEW — NOT A RECEIPT", s["preview_banner"]))
         story.append(_divider(colors.red, 1))
 
     # ── Business header ─────────────────────────────────────────────
-    business_name = settings_service.get_setting("business_name", "Your Business")
-    business_address = settings_service.get_setting("business_address", "123 Business St.")
-    business_phone = settings_service.get_setting("business_phone", "555-1234")
+    business_name = settings_service.get_setting("business_name", "") or "Receipt"
+    business_address = settings_service.get_setting("business_address", "")
+    business_phone = settings_service.get_setting("business_phone", "")
+    tagline = settings_service.get_setting("business_tagline", "")
     instagram = settings_service.get_setting("business_instagram", "")
     gstin = settings_service.get_setting("business_gstin", "")
 
-    story.append(Paragraph(business_name.upper(), s["business_name"]))
-    story.append(Paragraph(business_address, s["business_sub"]))
+    logo = _logo(settings_service.get_setting("business_logo_path", ""))
+    if logo:
+        story.extend([logo, Spacer(1, 6)])
+    story.append(Paragraph(_text(business_name.upper()), s["business_name"]))
+    for line in (tagline, business_address):
+        if line:
+            story.append(Paragraph(_text(line), s["business_sub"]))
 
-    contact_parts = [f"Phone: {business_phone}"]
+    contact_parts = [f"Phone: {business_phone}"] if business_phone else []
     if instagram:
         contact_parts.append(f"Instagram: {instagram}")
-    story.append(Paragraph("  |  ".join(contact_parts), s["business_sub"]))
+    if contact_parts:
+        story.append(Paragraph(_text("  |  ".join(contact_parts)), s["business_sub"]))
 
     if gstin:
-        story.append(Paragraph(f"GSTIN: {gstin}", s["business_sub"]))
+        story.append(Paragraph(_text(f"GSTIN: {gstin}"), s["business_sub"]))
 
     story.append(_divider())
 
@@ -193,7 +227,7 @@ def generate_receipt_pdf(
     left_col.append(Paragraph("INVOICE DETAILS", s["section_title"]))
     left_col.append(Paragraph("Invoice No", s["label"]))
     left_col.append(Paragraph(
-        str(receipt.bill_number or receipt.bill_id), s["value"]
+        _text(receipt.bill_number or receipt.bill_id), s["value"]
     ))
     left_col.append(Paragraph("Date", s["label"]))
     left_col.append(Paragraph(
@@ -203,19 +237,19 @@ def generate_receipt_pdf(
     payment_text = receipt.payment_method
     if receipt.payment_status:
         payment_text += f" ({receipt.payment_status})"
-    left_col.append(Paragraph(payment_text, s["value"]))
+    left_col.append(Paragraph(_text(payment_text), s["value"]))
     if receipt.transaction_id:
         left_col.append(Paragraph("Transaction ID", s["label"]))
-        left_col.append(Paragraph(receipt.transaction_id, s["value"]))
+        left_col.append(Paragraph(_text(receipt.transaction_id), s["value"]))
 
     right_col = []
     right_col.append(Paragraph("CUSTOMER", s["section_title"]))
     right_col.append(Paragraph("Name", s["label"]))
-    right_col.append(Paragraph(receipt.customer_name, s["value"]))
+    right_col.append(Paragraph(_text(receipt.customer_name), s["value"]))
     right_col.append(Paragraph("Phone", s["label"]))
-    right_col.append(Paragraph(receipt.customer_phone, s["value"]))
+    right_col.append(Paragraph(_text(receipt.customer_phone), s["value"]))
     right_col.append(Paragraph("Served By", s["label"]))
-    right_col.append(Paragraph(receipt.staff_name, s["value"]))
+    right_col.append(Paragraph(_text(receipt.staff_name), s["value"]))
 
     # Wrap each column's items into a single-cell sub-table
     left_table = Table([[item] for item in left_col], colWidths=[3.2 * inch])
@@ -262,10 +296,10 @@ def generate_receipt_pdf(
 
     for item in receipt.items:
         svc_name = item.display_name or item.service_name
-        if item.variant:
+        if item.variant and item.variant not in svc_name:
             svc_name = f"{svc_name} ({item.variant})"
         data.append([
-            Paragraph(svc_name, s["table_cell"]),
+            Paragraph(_text(svc_name), s["table_cell"]),
             Paragraph(str(item.quantity), s["table_cell_right"]),
             Paragraph(_money(item.unit_price), s["table_cell_right"]),
             Paragraph(_money(item.line_total), s["table_cell_right"]),
@@ -328,7 +362,7 @@ def generate_receipt_pdf(
 
     tax_pct = receipt.tax_percent or Decimal("0")
     totals_data.append([
-        "", Paragraph(f"Tax ({tax_pct:.0f}%)", s["label"]),
+        "", Paragraph(f"Tax ({_percent(tax_pct)}%)", s["label"]),
         Paragraph(_money(receipt.tax_amount), s["value_right"]),
     ])
 
@@ -369,11 +403,15 @@ def generate_receipt_pdf(
         "receipt_footer_message",
         settings_service.get_setting("thank_you_message", "Thank you for your visit!"),
     )
-    story.append(Paragraph(footer_msg, s["footer"]))
+    story.append(Paragraph(_text(footer_msg), s["footer"]))
     if instagram:
         story.append(Paragraph(
-            f"Follow us on Instagram: {instagram}", s["footer"]
+            _text(f"Follow us on Instagram: {instagram}"), s["footer"]
         ))
+
+    review_link = settings_service.get_setting("google_review_link", "")
+    if review_link:
+        story.append(Paragraph(_text(f"Review us: {review_link}"), s["footer"]))
 
     story.append(Spacer(1, 6))
     story.append(Paragraph(

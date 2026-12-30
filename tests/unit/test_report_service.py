@@ -290,7 +290,7 @@ def test_export_bills_csv_empty_list_creates_header(tmp_path) -> None:
     output_path = tmp_path / "export.csv"
 
     assert service.export_bills_csv(str(output_path)) is True
-    assert output_path.read_text(encoding="utf-8").splitlines()[0].startswith("Bill #")
+    assert output_path.read_text(encoding="utf-8-sig").splitlines()[0].startswith("Bill #")
 
 
 def test_export_bills_pdf_summary_truncates(monkeypatch) -> None:

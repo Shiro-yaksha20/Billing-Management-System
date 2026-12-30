@@ -40,6 +40,7 @@ class CustomerService:
         if not customer:
             raise CustomerNotFoundError("Customer not found.")
         bills = list(self._bill_repo.list_by_customer(customer_id))
+        bills = [b for b in bills if b.payment_status != "Cancelled"]
         total_spent = sum((Decimal(b.total or 0) for b in bills), Decimal("0"))
         return CustomerSummary(
             customer=self._to_customer_data(customer),
@@ -64,6 +65,8 @@ class CustomerService:
         """Update an existing customer."""
         if not self._customer_repo.get_by_id(customer_id):
             raise CustomerNotFoundError("Customer not found.")
+        if not data.name.strip():
+            raise InsufficientDataError("Customer name is required.")
 
         normalized_phone = self._normalize_phone(data.phone)
         if not normalized_phone:

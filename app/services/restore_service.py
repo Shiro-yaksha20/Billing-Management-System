@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import sqlite3
 from pathlib import Path
 from typing import Optional
 
@@ -11,6 +12,8 @@ from ..dto.backup_dto import RestoreResult
 from ..infrastructure.cloud_drive import CloudDriveAdapter
 from ..infrastructure.crypto import decrypt_file
 from ..infrastructure.logging import logger
+from ..infrastructure.sqlite_files import copy_database, find_problem
+from .backup_service import BackupService
 
 
 class RestoreService:
@@ -40,14 +43,26 @@ class RestoreService:
                 return RestoreResult(success=False, message="Decryption failed")
             source_path = temp_decrypted
 
+        staged = Path(DATABASE_FILE).with_suffix(".restoring")
         try:
-            shutil.copy2(source_path, DATABASE_FILE)
+            problem = find_problem(source_path)
+            if problem:
+                return RestoreResult(success=False, message=problem)
+            copy_database(source_path, staged)
+            if Path(DATABASE_FILE).exists():
+                BackupService().create_backup(reason="before_restore")
+            try:
+                copy_database(staged, DATABASE_FILE)
+            except sqlite3.DatabaseError:
+                # The current file is too damaged for SQLite to write into it.
+                shutil.copy2(staged, DATABASE_FILE)
             logger.info("Database restored from backup: %s", backup_file)
             return RestoreResult(success=True, message="Restore completed", restored_path=str(backup_file))
         except Exception as exc:
             logger.error("Restore failed: %s", exc, exc_info=True)
             return RestoreResult(success=False, message=str(exc))
         finally:
+            staged.unlink(missing_ok=True)
             if temp_decrypted and temp_decrypted.exists():
                 temp_decrypted.unlink(missing_ok=True)
 

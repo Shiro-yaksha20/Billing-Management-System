@@ -13,7 +13,7 @@ def test_export_services_empty_creates_header(temp_db, tmp_path) -> None:
 
     assert export_services_to_csv(str(output), service_repo=repo, active_only=True) is True
 
-    content = output.read_text(encoding="utf-8")
+    content = output.read_text(encoding="utf-8-sig")
     assert content.splitlines()[0].startswith("category")
 
 

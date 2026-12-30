@@ -31,6 +31,7 @@ def setup_logger() -> logging.Logger:
         os.path.join(LOGS_DIR, "app.log"),
         maxBytes=5 * 1024 * 1024,
         backupCount=3,
+        encoding="utf-8",
     )
     file_handler.setFormatter(formatter)
 

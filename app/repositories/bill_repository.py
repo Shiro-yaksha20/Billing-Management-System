@@ -125,6 +125,7 @@ class BillRepository(BaseRepository[Bill]):
                 return False
             bill.payment_status = payment_status
             bill.status = payment_status
+            bill.pdf_path = None  # the old receipt shows the old status
             return True
 
     def get_with_details(self, bill_id: int) -> Bill | None:
@@ -161,7 +162,7 @@ class BillRepository(BaseRepository[Bill]):
             return query.order_by(Bill.bill_datetime.desc()).all()
 
     def get_daily_stats(self, target_date: date) -> dict:
-        """Get aggregated daily dashboard statistics via SQL."""
+        """Get today's sales, and everything still to collect from any day."""
         start = datetime.combine(target_date, datetime.min.time())
         end = datetime.combine(target_date, datetime.max.time())
 
@@ -170,13 +171,18 @@ class BillRepository(BaseRepository[Bill]):
                 text(
                     """
                     SELECT
-                        COUNT(*) AS total_bills,
-                        COALESCE(SUM(CASE WHEN payment_status = 'Paid' THEN total END), 0) AS paid_total,
-                        COALESCE(SUM(CASE WHEN payment_status = 'Pending' THEN total END), 0) AS pending_total,
+                        COUNT(CASE WHEN today THEN 1 END) AS total_bills,
+                        COALESCE(SUM(CASE WHEN today AND payment_status = 'Paid' THEN total END), 0)
+                            AS paid_total,
+                        COALESCE(SUM(CASE WHEN payment_status = 'Pending' THEN total END), 0)
+                            AS pending_total,
                         COUNT(CASE WHEN payment_status = 'Pending' THEN 1 END) AS pending_count,
-                        COUNT(DISTINCT customer_id) AS unique_customers
-                    FROM bill
-                    WHERE bill_datetime BETWEEN :start AND :end
+                        COUNT(DISTINCT CASE WHEN today THEN customer_id END) AS unique_customers
+                    FROM (
+                        SELECT *, bill_datetime BETWEEN :start AND :end AS today
+                        FROM bill
+                        WHERE COALESCE(payment_status, 'Paid') != 'Cancelled'
+                    )
                     """
                 ),
                 {"start": start, "end": end},
@@ -184,8 +190,8 @@ class BillRepository(BaseRepository[Bill]):
 
             return {
                 "total_bills": int(result[0] or 0),
-                "paid_total": Decimal(str(result[1] or 0)),
-                "pending_total": Decimal(str(result[2] or 0)),
+                "paid_total": Decimal(str(result[1] or 0)).quantize(Decimal("0.01")),
+                "pending_total": Decimal(str(result[2] or 0)).quantize(Decimal("0.01")),
                 "pending_count": int(result[3] or 0),
                 "unique_customers": int(result[4] or 0),
             }
