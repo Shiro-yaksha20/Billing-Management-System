@@ -21,3 +21,7 @@ class ServiceData:
     display_name: Optional[str]
     variant: Optional[str]
     notes: Optional[str]
+    sac_code: Optional[str] = None
+    package_visits: Optional[int] = None
+    package_service_id: Optional[int] = None
+    package_days: Optional[int] = None

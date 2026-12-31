@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from collections import Counter
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Iterable, List
 
 from ..dto.bill_dto import BillData, BillItemInput, BillOptions, DashboardStats
 from ..dto.converters import bill_to_dto
+from ..dto.package_dto import PackageData
 from ..dto.receipt_dto import ReceiptData, ReceiptItemData
 from ..exceptions.business_errors import (
     CustomerNotFoundError,
@@ -17,10 +19,11 @@ from ..exceptions.business_errors import (
     StaffNotFoundError,
 )
 from ..exceptions.validation_errors import ValidationError
-from ..models import Bill, BillItem
+from ..models import Bill, BillItem, CustomerPackage
 from ..infrastructure.pdf_generator import generate_receipt_pdf
 from ..repositories.bill_repository import BillRepository
 from ..repositories.customer_repository import CustomerRepository
+from ..repositories.package_repository import PackageRepository
 from ..repositories.staff_repository import StaffRepository
 from .settings_service import SettingsService
 
@@ -42,11 +45,13 @@ class BillingService:
         customer_repo: CustomerRepository,
         staff_repo: StaffRepository,
         settings_service: SettingsService,
+        package_repo: PackageRepository | None = None,
     ) -> None:
         self._bill_repo = bill_repo
         self._customer_repo = customer_repo
         self._staff_repo = staff_repo
         self._settings_service = settings_service
+        self._package_repo = package_repo
 
     def calculate_discount(
         self, subtotal: Decimal, discount_type: str, discount_value: Decimal
@@ -86,6 +91,7 @@ class BillingService:
         self._validate_bill_inputs(customer_id, staff_id, items)
         if options.payment_status not in ("Paid", "Pending"):
             raise ValidationError("Payment status must be Paid or Pending.")
+        self._validate_prepaid_visits(customer_id, items)
 
         line_totals = [round_money(item.unit_price * item.quantity) for item in items]
         subtotal = sum(line_totals, Decimal("0"))
@@ -99,10 +105,11 @@ class BillingService:
         tax_amount = self.calculate_tax(total_before_tax, options.tax_percent)
         total = total_before_tax + tax_amount
 
+        now = datetime.now()
         bill = Bill(
             customer_id=customer_id,
             staff_id=staff_id,
-            bill_datetime=datetime.now(),
+            bill_datetime=now,
             subtotal=subtotal,
             discount_amount=discount_amount,
             discount_type=options.discount_type,
@@ -113,6 +120,10 @@ class BillingService:
             status=options.payment_status,
             transaction_id=options.transaction_id,
             payment_status=options.payment_status,
+            paid_at=now if options.payment_status == "Paid" else None,
+            commission_percent=getattr(
+                self._staff_repo.get_by_id(staff_id), "commission_percent", None
+            ),
         )
 
         for item, line_total in zip(items, line_totals):
@@ -122,8 +133,10 @@ class BillingService:
                     quantity=item.quantity,
                     unit_price=item.unit_price,
                     line_total=line_total,
+                    customer_package_id=item.package_id,
                 )
             )
+        bill.packages_sold.extend(self._packages_sold(customer_id, items, now.date()))
 
         persisted_bill = self._bill_repo.add(bill)
         if not persisted_bill.bill_number:
@@ -134,6 +147,56 @@ class BillingService:
         self._customer_repo.update_last_visit(customer_id, persisted_bill.bill_datetime)
 
         return self._to_bill_data(persisted_bill)
+
+    def open_packages(self, customer_id: int) -> List[PackageData]:
+        """Return the prepaid visits a customer can still use."""
+        if not self._package_repo:
+            return []
+        today = date.today()
+        return [
+            PackageData(
+                package.id, package.name, package.service_id, package.visits - used, package.expires_on
+            )
+            for package, used in self._package_repo.list_with_use(customer_id)
+            if used < package.visits and (not package.expires_on or package.expires_on >= today)
+        ]
+
+    def _validate_prepaid_visits(self, customer_id: int, items: List[BillItemInput]) -> None:
+        wanted: Counter = Counter()
+        for item in items:
+            if item.package_id is not None:
+                wanted[item.package_id] += item.quantity
+        if not wanted:
+            return
+        packages = {package.id: package for package in self.open_packages(customer_id)}
+        for item in items:
+            if item.package_id is None:
+                continue
+            package = packages.get(item.package_id)
+            if not package or package.service_id != item.service_id or item.unit_price != 0:
+                raise ValidationError("This customer has no prepaid visit for that service.")
+            if wanted[package.id] > package.visits_left:
+                raise ValidationError(f"{package.name} has only {package.visits_left} visits left.")
+
+    def _packages_sold(
+        self, customer_id: int, items: List[BillItemInput], today: date
+    ) -> List[CustomerPackage]:
+        """Turn the packages on a bill into prepaid visits."""
+        if not self._package_repo:
+            return []
+        bought = [item for item in items if item.package_id is None]
+        plans = self._package_repo.plans({item.service_id for item in bought})
+        return [
+            CustomerPackage(
+                customer_id=customer_id,
+                service_id=plan.package_service_id,
+                name=plan.display_name or plan.name,
+                visits=plan.package_visits * item.quantity,
+                expires_on=today + timedelta(days=plan.package_days) if plan.package_days else None,
+            )
+            for item in bought
+            if (plan := plans.get(item.service_id))
+        ]
 
     def _validate_bill_inputs(
         self, customer_id: int, staff_id: int, items: Iterable[BillItemInput]
@@ -202,6 +265,8 @@ class BillingService:
                 quantity=item.quantity,
                 unit_price=Decimal(item.unit_price or 0),
                 line_total=Decimal(item.line_total or 0),
+                sac_code=item.service.sac_code if item.service else None,
+                prepaid=item.customer_package_id is not None,
             )
             for item in bill.items
         ]
@@ -230,15 +295,21 @@ class BillingService:
         """Update WhatsApp status for a bill."""
         self._bill_repo.update_whatsapp_status(bill_id, status, error)
 
-    def mark_paid(self, bill_id: int) -> bool:
-        """Mark an unpaid bill as paid."""
+    def mark_paid(self, bill_id: int, payment_method: str | None = None) -> bool:
+        """Mark an unpaid bill as paid, today, with the method the customer used."""
         bill = self._bill_repo.get_by_id(bill_id)
         if not bill or bill.payment_status != "Pending":
             raise ValidationError("Only a bill with status Pending can be marked as paid.")
+        if payment_method:
+            self._bill_repo.update_payment_method(bill_id, payment_method)
         return self._bill_repo.update_payment_status(bill_id, "Paid")
 
     def cancel_bill(self, bill_id: int) -> bool:
         """Mark a bill as cancelled in both legacy and primary status fields."""
+        if self._package_repo and self._package_repo.used_from_bill(bill_id):
+            raise ValidationError(
+                "Visits from the package on this bill have been used. Cancel those bills first."
+            )
         return self._bill_repo.update_payment_status(bill_id, "Cancelled")
 
     def _generate_bill_number(self, bill: Bill) -> str:

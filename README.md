@@ -15,20 +15,27 @@ A Windows billing app for salons and other service businesses. Pick a customer, 
 | Category | Highlights |
 |----------|-----------|
 | **Billing** | Create itemised bills, apply flat/percent discounts, calculate GST, select payment method |
-| **PDF Receipts** | Auto-generated receipts with business branding, logo, GST number, and Instagram handle |
+| **PDF Receipts** | Auto-generated receipts with business branding, logo and Instagram handle; a tax invoice with CGST, SGST and service codes when a GSTIN is set |
+| **UPI** | A payment code with the amount filled in, on screen and on unpaid receipts |
+| **Packages** | Sell prepaid visits, use them on later bills, see how many are left |
 | **WhatsApp** | Send PDF receipts to customers via the Meta Cloud API |
 | **Customers** | Add, edit, search, view visit history and spending summary |
 | **Services** | Category-based catalog with variants, CSV bulk import/export |
-| **Staff** | Manage stylists, assign to bills |
+| **Staff** | Manage stylists, assign to bills, commission per person |
 | **Bill history** | Search, reprint, mark as paid, cancel |
 | **Dashboard** | Today's sales, everything still to collect, recent transactions at a glance |
-| **Reports** | Export bills to Excel, CSV or a PDF summary with date/customer filters |
+| **Reports** | Sales by day or month, busy hours, best services, sales and commission per person |
+| **Day closing** | Compare the cash in the drawer with the bills |
+| **Call back** | Customers not seen for a while, with a WhatsApp message ready to send |
+| **Export** | Export bills to Excel, CSV or a PDF summary with date/customer filters |
 | **Backups** | A backup at every start, export and import from Settings (encryption and Google Drive upload are in the code, without a screen yet) |
 | **Settings** | Business details, staff, services, WhatsApp integration — all in one place |
 
 | New bill | Bill history |
 |---|---|
 | ![New bill screen](docs/images/new-bill.webp) | ![Bill history screen](docs/images/bill-history.webp) |
+
+![Reports page: sales by day, busy hours and payments](docs/images/reports.webp)
 
 The screenshots show made-up data.
 
@@ -199,7 +206,7 @@ python -m pytest
 python -m pytest --cov=app --cov-report=term-missing
 ```
 
-**Current status:** 432 automated tests, run on Linux and Windows. On Windows, every push also builds the app, starts it twice and checks that its data is still there.
+**Current status:** 522 automated tests, run on Linux and Windows. On Windows, every push also builds the app, starts it twice and checks that its data is still there.
 
 ---
 

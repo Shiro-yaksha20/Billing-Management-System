@@ -158,6 +158,7 @@ class ServiceRepository(BaseRepository[Service]):
         category: str | None = None,
         variant: str | None = None,
         display_name: str | None = None,
+        **billing_details,
     ) -> Service | None:
         with self._session_factory() as db:
             service = db.query(Service).filter(Service.id == service_id).first()
@@ -170,6 +171,8 @@ class ServiceRepository(BaseRepository[Service]):
             service.category = category
             service.variant = variant
             service.display_name = display_name
+            for name, value in billing_details.items():
+                setattr(service, name, value)
             db.flush()
             return service
 

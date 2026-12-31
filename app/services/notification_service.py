@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from typing import Optional
+from urllib.parse import quote
 
 from ..infrastructure.whatsapp_client import send_whatsapp_message
 from .settings_service import SettingsService
@@ -75,6 +76,13 @@ class NotificationService:
         if not success:
             error_message = self._reason(response)
         return NotificationResult(success=success, response=response, error_message=error_message)
+
+    def call_back_link(self, phone_number: str, customer_name: str) -> str:
+        """Return a link that opens WhatsApp with a message ready to send."""
+        business = self._settings_service.get_setting("business_name", "") or "us"
+        message = f"Hi {customer_name}, it has been a while since your last visit to {business}. " \
+            "Would you like to book a time?"
+        return f"https://wa.me/{self._full_number(phone_number)}?text={quote(message)}"
 
     def _full_number(self, phone_number: str) -> str:
         """Return the number with its country code, digits only."""

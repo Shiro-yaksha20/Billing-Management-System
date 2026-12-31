@@ -18,6 +18,8 @@ class ReceiptItemData:
     quantity: int
     unit_price: Decimal
     line_total: Decimal
+    sac_code: Optional[str] = None
+    prepaid: bool = False
 
 
 @dataclass(frozen=True)

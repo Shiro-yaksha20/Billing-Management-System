@@ -13,15 +13,18 @@ import traceback
 import pytest
 from sqlalchemy import func
 
+from app import migrate_service_schema
 from app.csv_service_importer import import_services_from_csv
+from app.infrastructure import database as infra_db
 from app.infrastructure.database import db_session, init_db
 from app.migrate_service_schema import migrate_service_table
 from app.models import Service
 from app.repositories.service_repository import ServiceRepository
 
 
-def test_import() -> None:
+def test_import(temp_db, monkeypatch) -> None:
     """Test the CSV import process."""
+    monkeypatch.setattr(migrate_service_schema, "engine", infra_db.engine)
     print("=" * 60)
     print("Step 1: Running database migration...")
     print("=" * 60)

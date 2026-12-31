@@ -1,4 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
+from PyInstaller.utils.hooks import collect_submodules
 
 a = Analysis(['main.py'],
              pathex=[],
@@ -33,6 +34,8 @@ a = Analysis(['main.py'],
                  'reportlab.lib.styles',
                  'reportlab.lib.pagesizes',
                  'reportlab.lib.units',
+                 # The QR code: ReportLab loads these by name, so PyInstaller cannot see them.
+                 *collect_submodules('reportlab.graphics.barcode'),
 
                  # Requests HTTP stack (for WhatsApp client)
                  'requests',
@@ -54,6 +57,7 @@ a = Analysis(['main.py'],
                  'app.infrastructure.database',
                  'app.infrastructure.logging',
                  'app.infrastructure.pdf_generator',
+                 'app.infrastructure.upi',
                  'app.infrastructure.whatsapp_client',
                  'app.infrastructure.cloud_drive',
                  'app.infrastructure.crypto',
@@ -75,6 +79,8 @@ a = Analysis(['main.py'],
                  'app.repositories.staff_repository',
                  'app.repositories.service_repository',
                  'app.repositories.settings_repository',
+                 'app.repositories.package_repository',
+                 'app.repositories.day_closing_repository',
 
                  # UI layer
                  'app.ui.main_window',
@@ -83,6 +89,8 @@ a = Analysis(['main.py'],
                  'app.ui.settings_view',
                  'app.ui.export_view',
                  'app.ui.bill_history_view',
+                 'app.ui.reports_view',
+                 'app.ui.charts',
                  'app.ui.dialogs.customer_dialog',
                  'app.ui.dialogs.customer_selection_dialog',
                  'app.ui.dialogs.staff_dialog',
@@ -96,6 +104,8 @@ a = Analysis(['main.py'],
                  'app.dto.staff_dto',
                  'app.dto.service_dto',
                  'app.dto.receipt_dto',
+                 'app.dto.report_dto',
+                 'app.dto.package_dto',
 
                  # Exceptions
                  'app.exceptions.business_errors',

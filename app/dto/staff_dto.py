@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Optional
 
 
@@ -15,3 +16,4 @@ class StaffData:
     phone: Optional[str]
     role: Optional[str]
     active: bool
+    commission_percent: Optional[Decimal] = None

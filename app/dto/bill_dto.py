@@ -15,6 +15,7 @@ class BillItemInput:
     service_id: int
     quantity: int
     unit_price: Decimal
+    package_id: Optional[int] = None  # set on a prepaid visit
 
 
 @dataclass(frozen=True)

@@ -37,6 +37,14 @@ ADDED_COLUMNS = (
     ("service", "variant", "VARCHAR"),
     ("service", "display_name", "VARCHAR"),
     ("service", "notes", "TEXT"),
+    ("service", "sac_code", "VARCHAR"),
+    ("service", "package_visits", "INTEGER"),
+    ("service", "package_service_id", "INTEGER"),
+    ("service", "package_days", "INTEGER"),
+    ("staff", "commission_percent", "NUMERIC(5, 2)"),
+    ("bill", "paid_at", "DATETIME"),
+    ("bill", "commission_percent", "NUMERIC(5, 2)"),
+    ("bill_item", "customer_package_id", "INTEGER"),
 )
 
 

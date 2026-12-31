@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QGroupBox,
     QHeaderView,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -29,6 +30,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ..dto.bill_dto import BillData
+from ..exceptions.validation_errors import ValidationError
 from ..services.billing_service import BillingService
 from ..services.notification_service import NotificationService
 from ..services.settings_service import SettingsService
@@ -231,8 +233,15 @@ class BillHistoryView(QWidget):
 
     def _mark_paid(self) -> None:
         bill = self._selected_bill
-        if bill and confirm_action(self, "Mark as Paid", f"Mark bill {bill.bill_number} as paid?"):
-            self._billing_service.mark_paid(bill.id)
+        if not bill:
+            return
+        methods = ["Cash", "UPI", "Card", "Other"]
+        current = methods.index(bill.payment_method) if bill.payment_method in methods else 0
+        method, ok = QInputDialog.getItem(
+            self, "Mark as Paid", f"How was bill {bill.bill_number} paid?", methods, current, False
+        )
+        if ok:
+            self._billing_service.mark_paid(bill.id, method)
             self._load_bills()
 
     def _cancel_bill(self) -> None:
@@ -243,7 +252,10 @@ class BillHistoryView(QWidget):
             f"Cancel bill {bill.bill_number}? It stays in the list but no longer counts as a sale. "
             "This cannot be undone.",
         ):
-            self._billing_service.cancel_bill(bill.id)
+            try:
+                self._billing_service.cancel_bill(bill.id)
+            except ValidationError as exc:
+                QMessageBox.warning(self, "Not Cancelled", str(exc))
             self._load_bills()
 
     def _view_pdf(self) -> None:

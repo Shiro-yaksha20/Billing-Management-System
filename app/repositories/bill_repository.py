@@ -7,12 +7,12 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Callable, Iterable, Optional
 
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session, selectinload
 
 from .base_repository import BaseRepository
 from .utils import escape_like
-from ..models import Bill, BillItem, Customer
+from ..models import Bill, BillItem, Customer, Service, Staff
 
 SessionFactory = Callable[[], AbstractContextManager[Session]]
 
@@ -126,6 +126,16 @@ class BillRepository(BaseRepository[Bill]):
             bill.payment_status = payment_status
             bill.status = payment_status
             bill.pdf_path = None  # the old receipt shows the old status
+            if payment_status == "Paid":
+                bill.paid_at = datetime.now()
+            return True
+
+    def update_payment_method(self, bill_id: int, payment_method: str) -> bool:
+        with self._session_factory() as db:
+            bill = db.query(Bill).filter(Bill.id == bill_id).first()
+            if not bill:
+                return False
+            bill.payment_method = payment_method
             return True
 
     def get_with_details(self, bill_id: int) -> Bill | None:
@@ -195,3 +205,62 @@ class BillRepository(BaseRepository[Bill]):
                 "pending_count": int(result[3] or 0),
                 "unique_customers": int(result[4] or 0),
             }
+
+    def get_sales(self, start: datetime, end: datetime) -> dict:
+        """Add up the paid bills of a period in the ways a report shows them."""
+        paid = (
+            Bill.bill_datetime.between(start, end),
+            func.coalesce(Bill.payment_status, "Paid") == "Paid",
+        )
+        count, total = func.count(Bill.id), func.sum(Bill.total)
+        before_tax = func.coalesce(Bill.subtotal, 0) - func.coalesce(Bill.discount_amount, 0)
+        rate = func.coalesce(Bill.commission_percent, Staff.commission_percent, 0)
+        day = func.date(Bill.bill_datetime)
+        hour = func.strftime("%H", Bill.bill_datetime)
+        service = func.coalesce(Service.display_name, Service.name)
+        amount = func.sum(BillItem.line_total)
+        with self._session_factory() as db:
+            return {
+                "days": db.query(day, count, total, func.sum(Bill.tax_amount))
+                .filter(*paid)
+                .group_by(day)
+                .all(),
+                "hours": db.query(hour, count).filter(*paid).group_by(hour).all(),
+                "payments": db.query(Bill.payment_method, count, total)
+                .filter(*paid)
+                .group_by(Bill.payment_method)
+                .order_by(total.desc())
+                .all(),
+                "services": db.query(service, func.sum(BillItem.quantity), amount)
+                .select_from(BillItem)
+                .join(Bill, Bill.id == BillItem.bill_id)
+                .join(Service, Service.id == BillItem.service_id)
+                .filter(*paid)
+                .group_by(Service.id)
+                .order_by(amount.desc(), service)
+                .all(),
+                "staff": db.query(
+                    Staff.name, count, func.sum(before_tax), func.sum(before_tax * rate / 100)
+                )
+                .join(Bill, Bill.staff_id == Staff.id)
+                .filter(*paid)
+                .group_by(Staff.id)
+                .order_by(func.sum(before_tax).desc(), Staff.name)
+                .all(),
+                "unpaid": db.query(count, total)
+                .filter(Bill.bill_datetime.between(start, end), Bill.payment_status == "Pending")
+                .one(),
+            }
+
+    def get_takings(self, start: datetime, end: datetime) -> list:
+        """Add up the money that came in, by method, on the day it was paid."""
+        with self._session_factory() as db:
+            return (
+                db.query(Bill.payment_method, func.sum(Bill.total))
+                .filter(
+                    func.coalesce(Bill.paid_at, Bill.bill_datetime).between(start, end),
+                    func.coalesce(Bill.payment_status, "Paid") == "Paid",
+                )
+                .group_by(Bill.payment_method)
+                .all()
+            )

@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Reports page**: paid sales by day or month, busy hours, payment methods, best services and sales per staff member, for any period. "Save as Excel" writes it all to one file.
+- **Day closing**: count the drawer at the end of the day and see at once if cash is short or over. An unpaid bill counts on the day its money came in.
+- **Staff commission**: set a percentage for each person. It is counted on paid bills, after discount and before tax. A bill keeps the rate of its own day.
+- **Packages**: sell prepaid visits, such as 10 haircuts, with or without an end date. The New Bill page shows what is left and offers to use a visit. Cancelling a bill gives its visits back.
+- **UPI code** with the amount filled in, on the New Bill page and on unpaid receipts. Set your UPI ID in Settings. The app cannot see whether the money arrived.
+- **GST receipts**: with a GSTIN and tax on the bill, the receipt is a tax invoice with taxable value, CGST and SGST, service codes and a place to sign.
+- **Call back**: customers not seen for 60 days, or any number you choose, with a WhatsApp message ready to send.
+
+### Changed
+- "Mark as Paid" asks how the customer paid.
+- Amounts below zero have the minus sign in front.
+
+### Fixed
+- After importing a backup from an older version, the app could show errors until it was restarted.
+
 ## [3.1.0] - 2026-12-31
 
 ### Fixed

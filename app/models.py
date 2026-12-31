@@ -8,6 +8,7 @@ from sqlalchemy import (
     Integer,
     String,
     Boolean,
+    Date,
     Text,
     DateTime,
     ForeignKey,
@@ -36,6 +37,7 @@ class Staff(Base, TimestampMixin):
     phone = Column(String)
     role = Column(String)
     active = Column(Boolean, default=True)
+    commission_percent = Column(Numeric(5, 2))
 
     bills = relationship("Bill", back_populates="staff")
 
@@ -54,6 +56,11 @@ class Service(Base, TimestampMixin):
     duration_minutes = Column(Integer)
     notes = Column(Text)  # Pricing notes, special instructions
     active = Column(Boolean, default=True)
+    sac_code = Column(String)  # Service code printed on a GST receipt
+    # A service with package_visits is a package: buying it prepays that many visits.
+    package_visits = Column(Integer)
+    package_service_id = Column(Integer)
+    package_days = Column(Integer)
 
 
 class Customer(Base, TimestampMixin):
@@ -101,10 +108,13 @@ class Bill(Base, TimestampMixin):
     whatsapp_last_error = Column(Text)
     transaction_id = Column(String)  # UPI/Card transaction reference
     payment_status = Column(String, default="Paid")
+    paid_at = Column(DateTime)  # empty on bills from before 3.2.0: they count on the bill's own day
+    commission_percent = Column(Numeric(5, 2))  # the rate on the day of the bill
 
     customer = relationship("Customer", back_populates="bills")
     staff = relationship("Staff", back_populates="bills")
     items = relationship("BillItem", back_populates="bill", cascade="all, delete-orphan")
+    packages_sold = relationship("CustomerPackage", cascade="all, delete-orphan")
 
 
 class BillItem(Base):
@@ -117,9 +127,35 @@ class BillItem(Base):
     quantity = Column(Integer, default=1)
     unit_price = Column(Numeric(10, 2))
     line_total = Column(Numeric(10, 2))
+    customer_package_id = Column(Integer, ForeignKey("customer_package.id"))  # a prepaid visit
 
     bill = relationship("Bill", back_populates="items")
     service = relationship("Service")
+
+
+class CustomerPackage(Base):
+    """Prepaid visits bought by a customer."""
+
+    __tablename__ = "customer_package"
+    id = Column(Integer, primary_key=True)
+    customer_id = Column(Integer, ForeignKey("customer.id"), nullable=False, index=True)
+    bill_id = Column(Integer, ForeignKey("bill.id"), nullable=False)
+    service_id = Column(Integer, ForeignKey("service.id"), nullable=False)
+    name = Column(String, nullable=False)
+    visits = Column(Integer, nullable=False)
+    expires_on = Column(Date)
+
+
+class DayClosing(Base, TimestampMixin):
+    """Cash count at the end of a day."""
+
+    __tablename__ = "day_closing"
+    id = Column(Integer, primary_key=True)
+    day = Column(Date, unique=True, nullable=False)
+    opening = Column(Numeric(10, 2), nullable=False)
+    cash_sales = Column(Numeric(10, 2), nullable=False)
+    counted = Column(Numeric(10, 2), nullable=False)
+    note = Column(Text)
 
 
 class Setting(Base):

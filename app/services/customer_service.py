@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import List
 
@@ -47,6 +48,11 @@ class CustomerService:
             total_visits=len(bills),
             total_spent=total_spent,
         )
+
+    def customers_away(self, days: int) -> List[CustomerData]:
+        """Return customers whose last visit was at least this many days ago."""
+        before = datetime.now() - timedelta(days=days)
+        return [self._to_customer_data(c) for c in self._customer_repo.list_away(before)]
 
     def create_customer(self, name: str, phone: str, notes: str | None) -> CustomerData:
         """Create a new customer."""

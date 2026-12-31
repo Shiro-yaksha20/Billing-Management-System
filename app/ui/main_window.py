@@ -6,7 +6,6 @@ from decimal import Decimal
 
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QFrame,
     QGroupBox,
     QHeaderView,
     QHBoxLayout,
@@ -25,6 +24,7 @@ from .bill_history_view import BillHistoryView
 from .billing_view import BillingView
 from .customer_view import CustomerView
 from .export_view import ExportView
+from .reports_view import ReportsView
 from .settings_view import SettingsView
 from ..services.backup_service import BackupService
 from ..services.billing_service import BillingService
@@ -35,7 +35,7 @@ from ..services.restore_service import RestoreService
 from ..services.service_catalog import ServiceCatalog
 from ..services.settings_service import SettingsService
 from ..services.staff_service import StaffService
-from .helpers import MoneyItem, format_money, sorting_paused
+from .helpers import MoneyItem, add_stat_card, format_money, sorting_paused
 
 
 class MainWindow(QMainWindow):
@@ -83,7 +83,7 @@ class MainWindow(QMainWindow):
         self._nav_list.setObjectName("nav_sidebar")
         self._nav_list.setFixedWidth(180)
         self._nav_list.addItems(
-            ["Dashboard", "New Bill", "Customers", "Bill History", "Export", "Settings"]
+            ["Dashboard", "New Bill", "Customers", "Bill History", "Reports", "Export", "Settings"]
         )
         self._nav_list.currentRowChanged.connect(self._on_nav_changed)
         self._main_layout.addWidget(self._nav_list)
@@ -109,11 +109,11 @@ class MainWindow(QMainWindow):
         dashboard_layout = QVBoxLayout(self._dashboard_page)
         stats_layout = QHBoxLayout()
         zero = format_money(Decimal("0"), self._currency_symbol)
-        self._today_sales_value = self._add_stat_card(stats_layout, "Today's sales", zero)
-        self._today_bills_value = self._add_stat_card(stats_layout, "Bills today", "0")
-        self._today_customers_value = self._add_stat_card(stats_layout, "Customers today", "0")
-        self._pending_amount_value = self._add_stat_card(stats_layout, "Still to collect", zero)
-        self._pending_count_value = self._add_stat_card(stats_layout, "Unpaid bills", "0")
+        self._today_sales_value = add_stat_card(stats_layout, "Today's sales", zero)
+        self._today_bills_value = add_stat_card(stats_layout, "Bills today", "0")
+        self._today_customers_value = add_stat_card(stats_layout, "Customers today", "0")
+        self._pending_amount_value = add_stat_card(stats_layout, "Still to collect", zero)
+        self._pending_count_value = add_stat_card(stats_layout, "Unpaid bills", "0")
         dashboard_layout.addLayout(stats_layout)
 
         recent_group = QGroupBox("Recent bills")
@@ -152,6 +152,13 @@ class MainWindow(QMainWindow):
             settings_service=self._settings_service,
             parent=self,
         )
+        self._reports_view = ReportsView(
+            report_service=self._report_service,
+            customer_service=self._customer_service,
+            notification_service=self._notification_service,
+            settings_service=self._settings_service,
+            parent=self,
+        )
         self._export_view = ExportView(
             report_service=self._report_service,
             customer_service=self._customer_service,
@@ -170,6 +177,7 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(self._billing_view)
         self._stack.addWidget(self._customer_view)
         self._stack.addWidget(self._bill_history_view)
+        self._stack.addWidget(self._reports_view)
         self._stack.addWidget(self._export_view)
         self._stack.addWidget(self._settings_view)
 
@@ -216,20 +224,6 @@ class MainWindow(QMainWindow):
     def _refresh_active_view(self) -> None:
         self._refresh_current_view(self._nav_list.currentRow())
 
-    def _add_stat_card(self, row: QHBoxLayout, title: str, value: str) -> QLabel:
-        card = QFrame()
-        card.setObjectName("stat_card")
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(16, 12, 16, 12)
-        label = QLabel(title)
-        label.setObjectName("stat_label")
-        value_label = QLabel(value)
-        value_label.setObjectName("stat_value")
-        layout.addWidget(label)
-        layout.addWidget(value_label)
-        row.addWidget(card, 1)
-        return value_label
-
     def showEvent(self, event) -> None:
         super().showEvent(event)
         self._refresh_dashboard()
@@ -263,7 +257,7 @@ class MainWindow(QMainWindow):
                     self._recent_table.setItem(row, column, item)
 
     def open_settings_window(self) -> None:
-        self._nav_list.setCurrentRow(5)
+        self._nav_list.setCurrentRow(6)
 
     def open_customers_window(self) -> None:
         self._nav_list.setCurrentRow(2)
@@ -271,8 +265,11 @@ class MainWindow(QMainWindow):
     def open_billing_window(self) -> None:
         self._nav_list.setCurrentRow(1)
 
-    def open_export_dialog(self) -> None:
+    def open_reports_window(self) -> None:
         self._nav_list.setCurrentRow(4)
+
+    def open_export_dialog(self) -> None:
+        self._nav_list.setCurrentRow(5)
 
     def open_bill_history_window(self) -> None:
         self._nav_list.setCurrentRow(3)

@@ -12,7 +12,16 @@ from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import QLocale, Qt
 from PyQt6.QtGui import QDoubleValidator
-from PyQt6.QtWidgets import QMessageBox, QTableWidget, QTableWidgetItem, QWidget
+from PyQt6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
 if TYPE_CHECKING:
     from ..dto.bill_dto import BillData
@@ -22,7 +31,23 @@ if TYPE_CHECKING:
 
 def format_money(amount: Decimal, currency: str = "\u20B9") -> str:
     """Format a monetary value with a currency symbol."""
-    return f"{currency}{amount:,.2f}"
+    return f"{'-' if amount < 0 else ''}{currency}{abs(amount):,.2f}"
+
+
+def add_stat_card(row: QHBoxLayout, title: str, value: str) -> QLabel:
+    """Add a card with one figure to a row, and return the figure's label."""
+    card = QFrame()
+    card.setObjectName("stat_card")
+    layout = QVBoxLayout(card)
+    layout.setContentsMargins(16, 12, 16, 12)
+    label = QLabel(title)
+    label.setObjectName("stat_label")
+    value_label = QLabel(value)
+    value_label.setObjectName("stat_value")
+    layout.addWidget(label)
+    layout.addWidget(value_label)
+    row.addWidget(card, 1)
+    return value_label
 
 
 def plain_number_validator(top: float, parent: QWidget) -> QDoubleValidator:

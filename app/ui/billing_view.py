@@ -28,17 +28,20 @@ from PyQt6.QtWidgets import (
 
 from ..dto.bill_dto import BillItemInput, BillOptions
 from ..dto.customer_dto import CustomerData
+from ..dto.package_dto import PackageData
 from ..dto.receipt_dto import ReceiptData, ReceiptItemData
 from ..dto.service_dto import ServiceData
 from ..exceptions.business_errors import BusinessError
 from ..exceptions.validation_errors import ValidationError
 from ..infrastructure.pdf_generator import generate_receipt_pdf
+from ..infrastructure.upi import upi_link
 from ..services.billing_service import BillingService, round_money
 from ..services.customer_service import CustomerService
 from ..services.notification_service import NotificationService
 from ..services.service_catalog import ServiceCatalog
 from ..services.settings_service import SettingsService
 from ..services.staff_service import StaffService
+from .charts import UpiCode
 from .helpers import (
     confirm_action,
     format_money,
@@ -48,6 +51,12 @@ from .helpers import (
 )
 from .dialogs.customer_dialog import CustomerDialog
 from .dialogs.customer_selection_dialog import CustomerSelectionDialog
+
+
+# Kept on the first cell of a line: its prepaid package, plain name and normal price.
+PACKAGE_ROLE = Qt.ItemDataRole.UserRole
+NAME_ROLE = Qt.ItemDataRole.UserRole + 1
+PRICE_ROLE = Qt.ItemDataRole.UserRole + 2
 
 
 class BillingView(QWidget):
@@ -79,6 +88,7 @@ class BillingView(QWidget):
         self.setMinimumWidth(600)
 
         self.selected_customer: CustomerData | None = None
+        self._packages: list[PackageData] = []
         self.all_services: list[ServiceData] = []
         self._last_load_time = datetime.min
 
@@ -133,6 +143,10 @@ class BillingView(QWidget):
         self.customer_phone_label = QLabel("Phone: ")
         customer_layout.addRow(self.customer_name_label)
         customer_layout.addRow(self.customer_phone_label)
+        self.packages_label = QLabel()
+        self.packages_label.setWordWrap(True)
+        self.packages_label.hide()
+        customer_layout.addRow(self.packages_label)
         customer_group.setLayout(customer_layout)
         left_panel.addWidget(customer_group)
         self.new_customer_button.clicked.connect(self.create_new_customer)
@@ -151,8 +165,8 @@ class BillingView(QWidget):
         self.services_table.setHorizontalHeaderLabels(["Service", "Qty", "Price", "Total", "ID"])
         self.services_table.setColumnHidden(4, True)
         self.services_table.setEditTriggers(QTableWidget.EditTrigger.AllEditTriggers)
-        self.services_table.horizontalHeader().setStretchLastSection(True)
-        self.services_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.services_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self.services_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.services_table.setAlternatingRowColors(True)
         self.services_table.verticalHeader().setVisible(False)
         self.services_table.setMinimumHeight(170)
@@ -229,6 +243,12 @@ class BillingView(QWidget):
         self.payment_status_combo.addItems(["Paid", "Pending"])
         payment_layout.addRow("Status:", self.payment_status_combo)
 
+        self.upi_code = UpiCode()
+        self._upi_hint = QLabel("The customer scans this to pay. Check that the money arrived.")
+        self._upi_hint.setWordWrap(True)
+        payment_layout.addRow(self.upi_code)
+        payment_layout.addRow(self._upi_hint)
+
         payment_group.setLayout(payment_layout)
         right_panel.addWidget(payment_group)
         right_panel.addWidget(progress_group)
@@ -261,6 +281,7 @@ class BillingView(QWidget):
         self.preview_button.clicked.connect(self.preview_bill)
         self.payment_method_combo.currentTextChanged.connect(self._update_transaction_visibility)
         self.payment_method_combo.currentTextChanged.connect(self._update_progress_status)
+        self.payment_method_combo.currentTextChanged.connect(self.update_totals)
         self.payment_status_combo.currentTextChanged.connect(self._update_progress_status)
 
         self._shortcuts = [
@@ -275,6 +296,7 @@ class BillingView(QWidget):
         self.load_services()
         if not self.selected_customer and self.services_table.rowCount() == 0:
             self._load_default_tax()
+        self._load_packages()
         self.update_totals()
 
     def load_staff(self) -> None:
@@ -369,6 +391,8 @@ class BillingView(QWidget):
         self.customer_name_label.setText("Name: ")
         self.customer_phone_label.setText("Phone: ")
         self.customer_notes_area.clear()
+        self._load_packages()
+        self._charge_prepaid_lines()
         self._update_progress_status()
 
     def _apply_selected_customer(self, customer: CustomerData) -> None:
@@ -376,7 +400,57 @@ class BillingView(QWidget):
         self.customer_name_label.setText(f"Name: {customer.name}")
         self.customer_phone_label.setText(f"Phone: {customer.phone}")
         self.customer_notes_area.setPlainText(customer.notes or "")
+        self._load_packages()
+        self._charge_prepaid_lines()
+        for row in range(self.services_table.rowCount()):
+            self._offer_prepaid_visit(row)
         self._update_progress_status()
+
+    def _load_packages(self) -> None:
+        """Show what the customer has already paid for."""
+        self._packages = (
+            self._billing_service.open_packages(self.selected_customer.id) if self.selected_customer else []
+        )
+        lines = []
+        for package in self._packages:
+            until = f", until {package.expires_on:%d %b %Y}" if package.expires_on else ""
+            visits = "visit" if package.visits_left == 1 else "visits"
+            lines.append(f"{package.name}: {package.visits_left} {visits} left{until}")
+        self.packages_label.setText("\n".join(lines))
+        self.packages_label.setVisible(bool(lines))
+
+    def _offer_prepaid_visit(self, row: int) -> None:
+        """Ask to use a visit the customer has already paid for on this line."""
+        table = self.services_table
+        service_id, quantity = int(table.item(row, 4).text()), int(table.item(row, 1).text())
+        used = {package.id: 0 for package in self._packages}
+        for other in range(table.rowCount()):
+            package_id = table.item(other, 0).data(PACKAGE_ROLE)
+            if package_id in used:
+                used[package_id] += int(table.item(other, 1).text())
+        for package in self._packages:
+            if package.service_id == service_id and package.visits_left - used[package.id] >= quantity:
+                left = package.visits_left - used[package.id]
+                if confirm_action(
+                    self, "Prepaid Visit", f"{package.name}: {left} left. Use it for this bill?"
+                ):
+                    self._set_line_price(row, package.id)
+                return
+
+    def _charge_prepaid_lines(self) -> None:
+        """Prepaid visits belong to one customer: put the normal prices back."""
+        for row in range(self.services_table.rowCount()):
+            if self.services_table.item(row, 0).data(PACKAGE_ROLE) is not None:
+                self._set_line_price(row, None)
+
+    def _set_line_price(self, row: int, package_id: int | None) -> None:
+        name_item = self.services_table.item(row, 0)
+        name = name_item.data(NAME_ROLE)
+        name_item.setData(PACKAGE_ROLE, package_id)
+        name_item.setText(name if package_id is None else f"{name} (prepaid visit)")
+        price = name_item.data(PRICE_ROLE) if package_id is None else "0.00"
+        self.services_table.item(row, 2).setText(price)
+        self.update_totals_from_table(row, 2)
 
     def _ensure_fresh_services(self) -> None:
         if (datetime.now() - self._last_load_time).total_seconds() > 300:
@@ -395,6 +469,8 @@ class BillingView(QWidget):
             row_position = self.services_table.rowCount()
             self.services_table.insertRow(row_position)
             service_item = QTableWidgetItem(service.display_name or service.name or "")
+            service_item.setData(NAME_ROLE, service_item.text())
+            service_item.setData(PRICE_ROLE, str(service.price if service.price is not None else Decimal("0")))
             service_item.setFlags(service_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self.services_table.setItem(row_position, 0, service_item)
 
@@ -414,6 +490,7 @@ class BillingView(QWidget):
             self.services_table.setItem(row_position, 4, id_item)
         finally:
             self.services_table.blockSignals(False)
+        self._offer_prepaid_visit(row_position)
         self.update_totals()
         self._update_progress_status()
 
@@ -477,7 +554,17 @@ class BillingView(QWidget):
         total += round_money(total * tax_percent / Decimal("100"))
 
         self.total_label.setText(format_money(total, self._currency_symbol))
+        self._show_upi_code(total)
         self._update_progress_status()
+
+    def _show_upi_code(self, total: Decimal) -> None:
+        upi_id = self._settings_service.get_setting("upi_id", "")
+        wanted = bool(upi_id) and total > 0 and self.payment_method_combo.currentText() == "UPI"
+        if wanted:
+            name = self._settings_service.get_setting("business_name", "") or ""
+            self.upi_code.show_link(upi_link(upi_id, name, total))
+        self._payment_layout.setRowVisible(self.upi_code, wanted)
+        self._payment_layout.setRowVisible(self._upi_hint, wanted)
 
     @staticmethod
     def _number(field: QLineEdit, label: str) -> Decimal:
@@ -498,6 +585,7 @@ class BillingView(QWidget):
                     service_id=int(self.services_table.item(row, 4).text()),
                     quantity=int(self.services_table.item(row, 1).text()),
                     unit_price=Decimal(self.services_table.item(row, 2).text()),
+                    package_id=self.services_table.item(row, 0).data(PACKAGE_ROLE),
                 )
             )
         return items
@@ -640,12 +728,14 @@ class BillingView(QWidget):
 
                 receipt_items.append(
                     ReceiptItemData(
-                        service_name=service_name_item.text(),
-                        display_name=service_name_item.text(),
+                        service_name=service_name_item.data(NAME_ROLE),
+                        display_name=service_name_item.data(NAME_ROLE),
                         variant=None,
                         quantity=quantity,
                         unit_price=unit_price,
                         line_total=line_total,
+                        sac_code=self._sac_code(row),
+                        prepaid=service_name_item.data(PACKAGE_ROLE) is not None,
                     )
                 )
 
@@ -687,6 +777,10 @@ class BillingView(QWidget):
         except Exception as exc:
             QMessageBox.warning(self, "Preview Failed", f"Failed to generate preview: {exc}")
             return None
+
+    def _sac_code(self, row: int) -> str | None:
+        service_id = int(self.services_table.item(row, 4).text())
+        return next((s.sac_code for s in self.all_services if s.id == service_id), None)
 
     def _update_progress_status(self) -> None:
         customer_done = self.selected_customer is not None

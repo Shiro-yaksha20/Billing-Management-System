@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import AbstractContextManager
+from decimal import Decimal
 from typing import Callable, Iterable
 
 from sqlalchemy.orm import Session
@@ -29,6 +30,7 @@ class StaffRepository(BaseRepository[Staff]):
         name: str,
         phone: str | None,
         role: str | None,
+        commission_percent: Decimal | None = None,
     ) -> Staff | None:
         with self._session_factory() as db:
             staff = db.query(Staff).filter(Staff.id == staff_id).first()
@@ -37,6 +39,7 @@ class StaffRepository(BaseRepository[Staff]):
             staff.name = name
             staff.phone = phone
             staff.role = role
+            staff.commission_percent = commission_percent
             db.flush()
             return staff
 

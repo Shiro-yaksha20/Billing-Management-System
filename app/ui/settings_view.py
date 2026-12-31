@@ -31,10 +31,12 @@ from PyQt6.QtWidgets import (
 
 from ..constants import BACKUP_DIR, DATA_DIR
 from ..exceptions.business_errors import StaffNotFoundError
+from ..infrastructure.database import init_db, upgrade_db
+from ..infrastructure.upi import is_upi_id
 from ..infrastructure.whatsapp_client import DEFAULT_API_VERSION, check_connection
 from ..services.backup_service import BackupService
 from ..services.restore_service import RestoreService
-from ..services.service_catalog import ServiceCatalog
+from ..services.service_catalog import ServiceCatalog, is_sac_code
 from ..services.settings_service import SettingsService
 from ..services.staff_service import StaffService
 from .helpers import confirm_action, plain_number_validator, sorting_paused
@@ -130,6 +132,10 @@ class SettingsView(QWidget):
         phone_regex = QRegularExpression(r"^\+?[0-9\-\s\(\)]{7,20}$")
         self.business_phone_input.setValidator(QRegularExpressionValidator(phone_regex, self))
         self.business_gstin_input = QLineEdit()
+        self.default_sac_code_input = QLineEdit()
+        self.default_sac_code_input.setPlaceholderText("Your accountant can tell you, such as 999721 for hair")
+        self.upi_id_input = QLineEdit()
+        self.upi_id_input.setPlaceholderText("name@bank, to show a payment code on unpaid bills")
         self.default_tax_percent_input = QLineEdit()
         self.default_tax_percent_input.setValidator(plain_number_validator(100.0, self))
         self.currency_symbol_input = QLineEdit()
@@ -152,7 +158,9 @@ class SettingsView(QWidget):
         layout.addRow("Business Address:", self.business_address_input)
         layout.addRow("Business Phone:", self.business_phone_input)
         layout.addRow("Tax ID / GSTIN:", self.business_gstin_input)
+        layout.addRow("GST Service Code:", self.default_sac_code_input)
         layout.addRow("Default Tax %:", self.default_tax_percent_input)
+        layout.addRow("UPI ID:", self.upi_id_input)
         layout.addRow("Currency Symbol:", self.currency_symbol_input)
         layout.addRow("Thank You Message:", self.thank_you_message_input)
         layout.addRow("Instagram Handle:", self.business_instagram_input)
@@ -182,6 +190,8 @@ class SettingsView(QWidget):
         self.business_address_input.setPlainText(self._settings_service.get_setting("business_address", ""))
         self.business_phone_input.setText(self._settings_service.get_setting("business_phone", ""))
         self.business_gstin_input.setText(self._settings_service.get_setting("business_gstin", ""))
+        self.default_sac_code_input.setText(self._settings_service.get_setting("default_sac_code", ""))
+        self.upi_id_input.setText(self._settings_service.get_setting("upi_id", ""))
         self.default_tax_percent_input.setText(self._settings_service.get_setting("default_tax_percent", "0"))
         self.currency_symbol_input.setText(
             self._settings_service.get_setting("currency_symbol", "\u20B9")
@@ -220,6 +230,18 @@ class SettingsView(QWidget):
             QMessageBox.warning(self, "Invalid GSTIN", "GSTIN must be 15 alphanumeric characters")
             return False
 
+        sac_code = self.default_sac_code_input.text().strip()
+        if sac_code and not is_sac_code(sac_code):
+            QMessageBox.warning(self, "Invalid Service Code", "A service code has 4 to 6 digits, such as 999721")
+            return False
+
+        upi_id = self.upi_id_input.text().strip()
+        if upi_id and not is_upi_id(upi_id):
+            QMessageBox.warning(self, "Invalid UPI ID", "A UPI ID looks like name@bank")
+            return False
+
+        self._settings_service.set_setting("default_sac_code", sac_code)
+        self._settings_service.set_setting("upi_id", upi_id)
         self._settings_service.set_setting("business_name", self.business_name_input.text())
         self._settings_service.set_setting("business_address", self.business_address_input.toPlainText())
         self._settings_service.set_setting("business_phone", phone)
@@ -243,8 +265,8 @@ class SettingsView(QWidget):
         layout = QVBoxLayout(self.staff_tab)
 
         self.staff_table = QTableWidget()
-        self.staff_table.setColumnCount(4)
-        self.staff_table.setHorizontalHeaderLabels(["Name", "Role", "Phone", "Active"])
+        self.staff_table.setColumnCount(5)
+        self.staff_table.setHorizontalHeaderLabels(["Name", "Role", "Phone", "Active", "Commission"])
         self.staff_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.staff_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.staff_table.setSortingEnabled(True)
@@ -280,6 +302,8 @@ class SettingsView(QWidget):
                     self.staff_table.setItem(i, 1, QTableWidgetItem(staff.role or ""))
                     self.staff_table.setItem(i, 2, QTableWidgetItem(staff.phone or ""))
                     self.staff_table.setItem(i, 3, QTableWidgetItem("Yes" if staff.active else "No"))
+                    rate = staff.commission_percent
+                    self.staff_table.setItem(i, 4, QTableWidgetItem(f"{float(rate):g}%" if rate else ""))
                     self.staff_table.item(i, 0).setData(Qt.ItemDataRole.UserRole, staff.id)
         finally:
             self.staff_table.blockSignals(False)
@@ -765,6 +789,8 @@ class SettingsView(QWidget):
 
         result = self._restore_service.restore_from_file(file_path)
         if result.success:
+            init_db()
+            upgrade_db()  # the backup may come from an older version
             QMessageBox.information(
                 self,
                 "Restore Completed",

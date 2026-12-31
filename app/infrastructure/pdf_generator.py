@@ -30,6 +30,7 @@ from reportlab.platypus import (
 from ..constants import ASSETS_DIR, RECEIPTS_DIR
 from ..dto.receipt_dto import ReceiptData
 from .logging import logger
+from .upi import qr_drawing, upi_link
 
 if TYPE_CHECKING:
     from ..services.settings_service import SettingsService
@@ -92,6 +93,10 @@ def _build_styles():
             alignment=TA_CENTER, textColor=LIGHT_TEXT,
             spaceBefore=4,
         ),
+        "document_title": ParagraphStyle(
+            "DocumentTitle", **base, fontSize=11, leading=14,
+            alignment=TA_CENTER, textColor=DARK_TEXT,
+        ),
         "preview_banner": ParagraphStyle(
             "PreviewBanner", **base, fontSize=12, leading=16,
             alignment=TA_CENTER, textColor=colors.red,
@@ -132,6 +137,12 @@ def _text(value: object) -> str:
 def _percent(value: Decimal) -> str:
     """Write 18.00 as 18 and 2.50 as 2.5."""
     return re.sub(r"\.?0+$", "", f"{value:.2f}")
+
+
+def split_gst(tax_amount: Decimal) -> tuple[Decimal, Decimal]:
+    """Split the tax into its central and state halves, which add up to the whole."""
+    central = (tax_amount / 2).quantize(Decimal("0.01"))
+    return central, tax_amount - central
 
 
 def _logo(path: str | None) -> Image | None:
@@ -221,6 +232,9 @@ def generate_receipt_pdf(
         story.append(Paragraph(_text(f"GSTIN: {gstin}"), s["business_sub"]))
 
     story.append(_divider())
+    is_tax_invoice = bool(gstin) and (receipt.tax_amount or Decimal("0")) > 0
+    if is_tax_invoice:
+        story.append(Paragraph("TAX INVOICE", s["document_title"]))
 
     # ── Invoice & customer info (two-column) ────────────────────────
     left_col = []
@@ -292,20 +306,31 @@ def generate_receipt_pdf(
         Paragraph("Price", s["table_header_right"]),
         Paragraph("Total", s["table_header_right"]),
     ]
+    default_code = settings_service.get_setting("default_sac_code", "")
+    codes = [item.sac_code or default_code for item in receipt.items]
+    if any(codes):
+        header.insert(1, Paragraph("SAC", s["table_header"]))
     data = [header]
 
-    for item in receipt.items:
+    for item, code in zip(receipt.items, codes):
         svc_name = item.display_name or item.service_name
         if item.variant and item.variant not in svc_name:
             svc_name = f"{svc_name} ({item.variant})"
-        data.append([
+        if item.prepaid:
+            svc_name = f"{svc_name} (prepaid visit)"
+        row = [
             Paragraph(_text(svc_name), s["table_cell"]),
             Paragraph(str(item.quantity), s["table_cell_right"]),
             Paragraph(_money(item.unit_price), s["table_cell_right"]),
             Paragraph(_money(item.line_total), s["table_cell_right"]),
-        ])
+        ]
+        if any(codes):
+            row.insert(1, Paragraph(_text(code), s["table_cell"]))
+        data.append(row)
 
     col_widths = [3.4 * inch, 0.6 * inch, 1.3 * inch, 1.3 * inch]
+    if any(codes):
+        col_widths = [2.6 * inch, 0.8 * inch, 0.6 * inch, 1.3 * inch, 1.3 * inch]
     svc_table = Table(data, colWidths=col_widths)
 
     table_style_cmds = [
@@ -361,10 +386,20 @@ def generate_receipt_pdf(
         ])
 
     tax_pct = receipt.tax_percent or Decimal("0")
-    totals_data.append([
-        "", Paragraph(f"Tax ({_percent(tax_pct)}%)", s["label"]),
-        Paragraph(_money(receipt.tax_amount), s["value_right"]),
-    ])
+    tax_lines = [(f"Tax ({_percent(tax_pct)}%)", receipt.tax_amount)]
+    if is_tax_invoice:
+        # A salon visit is taxed where it happens, so it is always central plus state tax.
+        half = re.sub(r"\.?0+$", "", f"{tax_pct / 2:.3f}")
+        central, state = split_gst(receipt.tax_amount)
+        tax_lines = [
+            ("Taxable value", receipt.subtotal - (receipt.discount_amount or Decimal("0"))),
+            (f"CGST ({half}%)", central),
+            (f"SGST ({half}%)", state),
+        ]
+    for label, amount in tax_lines:
+        totals_data.append([
+            "", Paragraph(label, s["label"]), Paragraph(_money(amount), s["value_right"]),
+        ])
 
     # Separator row before total
     totals_data.append(["", "", ""])
@@ -376,7 +411,7 @@ def generate_receipt_pdf(
 
     totals_table = Table(
         totals_data,
-        colWidths=[3.4 * inch, 2.0 * inch, 1.6 * inch],
+        colWidths=[0, 2.0 * inch, 1.6 * inch],
     )
     totals_style_cmds = [
         ("ALIGN", (1, 0), (1, -1), "RIGHT"),
@@ -393,8 +428,34 @@ def generate_receipt_pdf(
         ("LINEBELOW", (1, sep_row), (-1, sep_row), 0.75, ACCENT)
     )
     totals_table.setStyle(TableStyle(totals_style_cmds))
-    story.append(totals_table)
-    story.append(Spacer(1, 16))
+    payment_code = []
+    upi_id = settings_service.get_setting("upi_id", "")
+    if upi_id and receipt.payment_status == "Pending" and receipt.total > 0:
+        note = "" if is_preview else receipt.bill_number or ""
+        link = upi_link(
+            upi_id, settings_service.get_setting("business_name", "") or "", receipt.total, note
+        )
+        payment_code = [
+            qr_drawing(link, 1.4 * inch),
+            Paragraph(f"Scan with any UPI app to pay {_money(receipt.total)}", s["label"]),
+        ]
+    # The payment code takes the empty space beside the totals.
+    story.append(Table(
+        [[payment_code, totals_table]],
+        colWidths=[3.4 * inch, 3.6 * inch],
+        style=[
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ],
+    ))
+    story.append(Spacer(1, 10))
+
+    if is_tax_invoice:
+        story.append(Spacer(1, 24))
+        story.append(Paragraph(_text(f"For {business_name}"), s["value_right"]))
+        story.append(Paragraph("Authorised signatory", s["value_right"]))
+        story.append(Spacer(1, 6))
 
     # ── Footer ──────────────────────────────────────────────────────
     story.append(_divider(colors.HexColor("#DEE2E6"), 0.5))

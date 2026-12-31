@@ -33,7 +33,7 @@ def test_format_money_large_amount() -> None:
 def test_format_money_negative_amount() -> None:
     result = helpers.format_money(Decimal("-5"), "$")
 
-    assert result == "$-5.00"
+    assert result == "-$5.00"
 
 
 def test_confirm_action_yes(monkeypatch) -> None:

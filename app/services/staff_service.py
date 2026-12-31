@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import List
 
 from ..dto.staff_dto import StaffData
 from ..exceptions.business_errors import InsufficientDataError, StaffNotFoundError
+from ..exceptions.validation_errors import ValidationError
 from ..models import Staff
 from ..repositories.staff_repository import StaffRepository
 
@@ -28,18 +30,35 @@ class StaffService:
     def list_all(self) -> List[StaffData]:
         return [self._to_staff_data(staff) for staff in self._staff_repo.list_all()]
 
-    def create_staff(self, name: str, phone: str | None, role: str | None) -> StaffData:
-        if not name.strip():
-            raise InsufficientDataError("Staff name is required.")
-        staff = Staff(name=name.strip(), phone=phone, role=role, active=True)
+    def create_staff(
+        self,
+        name: str,
+        phone: str | None,
+        role: str | None,
+        commission_percent: Decimal | None = None,
+    ) -> StaffData:
+        self._validate(name, commission_percent)
+        staff = Staff(
+            name=name.strip(),
+            phone=phone,
+            role=role,
+            active=True,
+            commission_percent=commission_percent,
+        )
         return self._to_staff_data(self._staff_repo.add(staff))
 
     def update_staff(
-        self, staff_id: int, name: str, phone: str | None, role: str | None
+        self,
+        staff_id: int,
+        name: str,
+        phone: str | None,
+        role: str | None,
+        commission_percent: Decimal | None = None,
     ) -> StaffData:
-        if not name.strip():
-            raise InsufficientDataError("Staff name is required.")
-        staff = self._staff_repo.update_staff(staff_id, name.strip(), phone, role)
+        self._validate(name, commission_percent)
+        staff = self._staff_repo.update_staff(
+            staff_id, name.strip(), phone, role, commission_percent
+        )
         if not staff:
             raise StaffNotFoundError("Staff member not found.")
         return self._to_staff_data(staff)
@@ -50,6 +69,14 @@ class StaffService:
         return True
 
     @staticmethod
+    def _validate(name: str, commission_percent: Decimal | None) -> None:
+        if not name.strip():
+            raise InsufficientDataError("Staff name is required.")
+        rate = commission_percent
+        if rate is not None and not (rate.is_finite() and 0 <= rate <= 100):
+            raise ValidationError("Commission must be a number from 0 to 100.")
+
+    @staticmethod
     def _to_staff_data(staff: Staff) -> StaffData:
         return StaffData(
             id=staff.id,
@@ -57,4 +84,5 @@ class StaffService:
             phone=staff.phone,
             role=staff.role,
             active=staff.active,
+            commission_percent=staff.commission_percent,
         )

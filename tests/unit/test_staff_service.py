@@ -34,7 +34,7 @@ class _StubStaffRepo:
         self.staff = staff
         return staff
 
-    def update_staff(self, staff_id: int, name: str, phone: str | None, role: str | None):
+    def update_staff(self, staff_id: int, name: str, phone: str | None, role: str | None, commission_percent=None):
         if not self.staff or self.staff.id != staff_id:
             return None
         self.staff.name = name

@@ -12,6 +12,8 @@ from app.migrate_service_schema import migrate_service_table
 from app.repositories import (
     BillRepository,
     CustomerRepository,
+    DayClosingRepository,
+    PackageRepository,
     ServiceRepository,
     SettingsRepository,
     StaffRepository,
@@ -62,11 +64,15 @@ def build_window() -> MainWindow:
     staff_repo = StaffRepository(db_session)
     settings_service = SettingsService(SettingsRepository(db_session))
     return MainWindow(
-        billing_service=BillingService(bill_repo, customer_repo, staff_repo, settings_service),
+        billing_service=BillingService(
+            bill_repo, customer_repo, staff_repo, settings_service, PackageRepository(db_session)
+        ),
         customer_service=CustomerService(customer_repo, bill_repo),
         staff_service=StaffService(staff_repo),
         service_catalog=ServiceCatalog(ServiceRepository(db_session)),
-        report_service=ReportService(bill_repo, settings_service),
+        report_service=ReportService(
+            bill_repo, settings_service, DayClosingRepository(db_session)
+        ),
         settings_service=settings_service,
         notification_service=NotificationService(settings_service),
         backup_service=backup_service,

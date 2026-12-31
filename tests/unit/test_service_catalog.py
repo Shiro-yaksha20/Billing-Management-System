@@ -39,6 +39,7 @@ class _StubServiceRepo:
         category: Optional[str] = None,
         variant: Optional[str] = None,
         display_name: Optional[str] = None,
+        **billing_details,
     ) -> Optional[Service]:
         if not self.service or self.service.id != service_id:
             return None

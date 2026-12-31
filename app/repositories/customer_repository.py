@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from contextlib import AbstractContextManager
+from datetime import datetime
 from typing import Callable, Iterable, Optional
 
 from sqlalchemy.orm import Session
@@ -60,6 +61,16 @@ class CustomerRepository(BaseRepository[Customer]):
             customer.notes = notes
             db.flush()
             return customer
+
+    def list_away(self, before: datetime) -> Iterable[Customer]:
+        """Return customers whose last visit was before this time, latest first."""
+        with self._session_factory() as db:
+            return (
+                db.query(Customer)
+                .filter(Customer.last_visit_at < before)
+                .order_by(Customer.last_visit_at.desc())
+                .all()
+            )
 
     def update_last_visit(self, customer_id: int, last_visit_at) -> bool:
         with self._session_factory() as db:

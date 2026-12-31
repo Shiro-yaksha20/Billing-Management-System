@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import csv
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -15,27 +15,169 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from ..dto.report_dto import DayClosingData, SalesReport, StaffSales
+from ..exceptions.validation_errors import ValidationError
 from ..infrastructure.logging import logger
 from ..infrastructure.pdf_generator import DEFAULT_FONT
+from ..models import DayClosing
 from ..repositories.bill_repository import BillRepository
+from ..repositories.day_closing_repository import DayClosingRepository
+from .billing_service import round_money
 from .settings_service import SettingsService
 
 
+DAYS_ON_CHART = 31
+
+
+def _amount(value) -> Decimal:
+    """SQLite adds up in floats: turn the sum back into money."""
+    return round_money(Decimal(str(round(value or 0, 6))))
+
+
+def _whole_day(start: date, end: date) -> tuple[datetime, datetime]:
+    return datetime.combine(start, datetime.min.time()), datetime.combine(end, datetime.max.time())
+
+
 class ReportService:
-    """Service for bill export operations."""
+    """Service for sales reports, day closing and exports."""
 
     def __init__(
         self,
         bill_repo: BillRepository,
         settings_service: SettingsService | None = None,
+        closing_repo: DayClosingRepository | None = None,
     ) -> None:
         self._bill_repo = bill_repo
         self._settings_service = settings_service
+        self._closing_repo = closing_repo
 
     def _currency_symbol(self) -> str:
         if not self._settings_service:
             return "\u20B9"
         return self._settings_service.get_setting("currency_symbol", "\u20B9") or "\u20B9"
+
+    def sales_report(self, start: date, end: date) -> SalesReport:
+        """Add up the paid bills from the first to the last day, both included."""
+        if start > end:
+            raise ValidationError("The first day must not be after the last day.")
+        rows = self._bill_repo.get_sales(*_whole_day(start, end))
+        by_day = {day: _amount(total) for day, _, total, _ in rows["days"]}
+        sales = sum(by_day.values(), Decimal("0"))
+        bills = sum(row[1] for row in rows["days"])
+        return SalesReport(
+            sales=sales,
+            bills=bills,
+            average_bill=round_money(sales / bills) if bills else Decimal("0"),
+            tax=sum((_amount(row[3]) for row in rows["days"]), Decimal("0")),
+            unpaid=_amount(rows["unpaid"][1]),
+            unpaid_bills=rows["unpaid"][0],
+            timeline=self._timeline(start, end, by_day),
+            hours={int(hour): count for hour, count in rows["hours"]},
+            services=[(name, count, _amount(total)) for name, count, total in rows["services"]],
+            payments=[(name or "Cash", count, _amount(total)) for name, count, total in rows["payments"]],
+            staff=[
+                StaffSales(name, count, _amount(total), _amount(commission))
+                for name, count, total, commission in rows["staff"]
+            ],
+        )
+
+    @staticmethod
+    def _timeline(start: date, end: date, by_day: dict) -> list[tuple[str, Decimal]]:
+        """One point for each day, or for each month of a longer period."""
+        days = [start + timedelta(days=n) for n in range((end - start).days + 1)]
+        by_month = len(days) > DAYS_ON_CHART
+        points: dict[str, Decimal] = {}
+        for day in days:
+            label = f"{day:%b %Y}" if by_month else f"{day.day} {day:%b %Y}"
+            points[label] = points.get(label, Decimal("0")) + by_day.get(day.isoformat(), Decimal("0"))
+        return list(points.items())
+
+    def day_takings(self, day: date) -> dict[str, Decimal]:
+        """Return the money that came in on a day, by payment method."""
+        takings = self._bill_repo.get_takings(*_whole_day(day, day))
+        return {method or "Cash": _amount(total) for method, total in takings}
+
+    def close_day(self, day: date, opening: Decimal, counted: Decimal, note: str) -> DayClosingData:
+        """Store the cash count of a day next to what the bills say."""
+        for amount in (opening, counted):
+            if not amount.is_finite() or not 0 <= amount < Decimal("100000000"):
+                raise ValidationError("Cash amounts must be numbers, and not below zero.")
+        return self._to_closing_data(
+            self._closing_repo.save(
+                day,
+                opening=round_money(opening),
+                cash_sales=self.day_takings(day).get("Cash", Decimal("0")),
+                counted=round_money(counted),
+                note=note.strip(),
+            )
+        )
+
+    def list_closings(self, start: date, end: date) -> list[DayClosingData]:
+        if not self._closing_repo:
+            return []
+        return [self._to_closing_data(row) for row in self._closing_repo.list_between(start, end)]
+
+    def get_closing(self, day: date) -> DayClosingData | None:
+        return next(iter(self.list_closings(day, day)), None)
+
+    @staticmethod
+    def _to_closing_data(row: DayClosing) -> DayClosingData:
+        return DayClosingData(
+            day=row.day,
+            opening=Decimal(row.opening),
+            cash_sales=Decimal(row.cash_sales),
+            counted=Decimal(row.counted),
+            note=row.note or "",
+        )
+
+    def export_report(self, output_path: str, start: date, end: date) -> bool:
+        """Save the report as an Excel file with one sheet for each table."""
+        try:
+            report = self.sales_report(start, end)
+            summary = [
+                ("Paid sales", report.sales),
+                ("Paid bills", report.bills),
+                ("Average bill", report.average_bill),
+                ("Tax in paid sales", report.tax),
+                ("Unpaid", report.unpaid),
+                ("Unpaid bills", report.unpaid_bills),
+            ]
+            staff = [(row.name, row.bills, row.sales, row.commission) for row in report.staff]
+            closings = [
+                (f"{c.day}", c.opening, c.cash_sales, c.expected, c.counted, c.difference, c.note)
+                for c in self.list_closings(start, end)
+            ]
+            sheets = {
+                "Summary": ((f"{start} to {end}", ""), summary),
+                "Sales": (("Period", "Paid sales"), report.timeline),
+                "Services": (("Service", "Quantity", "Amount before discount and tax"), report.services),
+                "Payments": (("Method", "Bills", "Amount"), report.payments),
+                "Staff": (("Staff", "Bills", "Sales before tax", "Commission"), staff),
+                "Day closing": (
+                    ("Day", "Opening cash", "Cash sales", "Expected", "Counted", "Difference", "Note"),
+                    closings,
+                ),
+            }
+            book = Workbook()
+            book.remove(book.active)
+            for title, (headers, rows) in sheets.items():
+                sheet = book.create_sheet(title)
+                sheet.append(headers)
+                for cell in sheet[1]:
+                    cell.font = Font(bold=True)
+                for row in rows:
+                    sheet.append([float(value) if isinstance(value, Decimal) else value for value in row])
+                    for cell in sheet[sheet.max_row]:
+                        self._finish_cell(cell)
+                for column in sheet.columns:
+                    longest = max(len(str(cell.value or "")) for cell in column)
+                    sheet.column_dimensions[column[0].column_letter].width = min(longest + 4, 50)
+            book.save(output_path)
+            logger.info("Exported sales report to %s", output_path)
+            return True
+        except Exception as exc:
+            logger.error("Sales report export failed: %s", exc, exc_info=True)
+            return False
 
     def export_bills(
         self,

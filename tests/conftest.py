@@ -96,3 +96,54 @@ def sample_bill(temp_db) -> int:
         db.add(bill)
         db.flush()
         return bill.id
+
+
+@pytest.fixture
+def shop(temp_db, receipts_dir):
+    """A salon with two stylists and a price list, and a short way to sell."""
+    from types import SimpleNamespace
+
+    from app import repositories as repos
+    from app import services
+    from app.dto.bill_dto import BillItemInput, BillOptions
+
+    factory = infra_db.db_session
+    settings = SettingsService(SettingsRepository(factory))
+    bills, customers = repos.BillRepository(factory), repos.CustomerRepository(factory)
+    staff_repo = repos.StaffRepository(factory)
+    staff = services.StaffService(staff_repo)
+    catalog = services.ServiceCatalog(repos.ServiceRepository(factory))
+    customer_service = services.CustomerService(customers, bills)
+    billing = services.BillingService(
+        bills, customers, staff_repo, settings, repos.PackageRepository(factory)
+    )
+
+    def sell(*lines, customer=1, stylist=1, when=None, discount="0", tax="0", method="Cash", status="Paid"):
+        """Each line is (service id, quantity, price) and, for a prepaid visit, the package id."""
+        items = [BillItemInput(line[0], line[1], Decimal(line[2]), *line[3:]) for line in lines]
+        options = BillOptions("flat", Decimal(discount), Decimal(tax), method, None, status)
+        bill = billing.create_bill(customer, stylist, items, options)
+        if when:
+            with factory() as db:
+                row = db.get(Bill, bill.id)
+                row.bill_datetime = when
+                row.paid_at = when if status == "Paid" else None
+                db.get(Customer, customer).last_visit_at = when
+        return bill
+
+    for name, phone in (("Asha", "9876543210"), ("Meena", "9876500000")):
+        customer_service.create_customer(name, phone, None)
+    for name in ("Kavya", "Ravi"):
+        staff.create_staff(name, None, None)
+    catalog.create_service("Haircut", None, Decimal("400"), 30)
+    catalog.create_service("Manicure", None, Decimal("600"), 45)
+    return SimpleNamespace(
+        settings=settings,
+        staff=staff,
+        catalog=catalog,
+        customers=customer_service,
+        billing=billing,
+        reports=services.ReportService(bills, settings, repos.DayClosingRepository(factory)),
+        messages=services.NotificationService(settings),
+        sell=sell,
+    )
