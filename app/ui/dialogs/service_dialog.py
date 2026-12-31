@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
 
 from ...exceptions.validation_errors import ValidationError
 from ...services.service_catalog import ServiceCatalog
+from ..helpers import level_labels
 
 
 class ServiceDialog(QDialog):
@@ -94,6 +95,7 @@ class ServiceDialog(QDialog):
 
         save_button.clicked.connect(self.save_service)
         cancel_button.clicked.connect(self.reject)
+        level_labels(self)
 
     def _show_package_fields(self) -> None:
         is_package = bool(self.package_visits_input.text().strip())

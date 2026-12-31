@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
     QGroupBox,
@@ -35,7 +36,16 @@ from ..services.restore_service import RestoreService
 from ..services.service_catalog import ServiceCatalog
 from ..services.settings_service import SettingsService
 from ..services.staff_service import StaffService
-from .helpers import MoneyItem, add_stat_card, format_money, sorting_paused
+from .helpers import (
+    DateItem,
+    MoneyItem,
+    add_stat_card,
+    format_money,
+    level_labels,
+    numbers_right,
+    sorting_paused,
+    status_item,
+)
 
 
 class MainWindow(QMainWindow):
@@ -86,7 +96,20 @@ class MainWindow(QMainWindow):
             ["Dashboard", "New Bill", "Customers", "Bill History", "Reports", "Export", "Settings"]
         )
         self._nav_list.currentRowChanged.connect(self._on_nav_changed)
-        self._main_layout.addWidget(self._nav_list)
+        self._nav_name = QLabel()
+        self._nav_name.setObjectName("nav_name")
+        self._nav_name.setTextFormat(Qt.TextFormat.PlainText)
+        self._nav_name.setWordWrap(True)
+        self._nav_name.setFixedWidth(180)
+        nav_panel = QWidget()
+        nav_panel.setObjectName("nav_panel")
+        nav_panel.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        nav_layout = QVBoxLayout(nav_panel)
+        nav_layout.setContentsMargins(0, 0, 0, 0)
+        nav_layout.setSpacing(0)
+        nav_layout.addWidget(self._nav_name)
+        nav_layout.addWidget(self._nav_list)
+        self._main_layout.addWidget(nav_panel)
 
         content = QWidget()
         content_layout = QVBoxLayout(content)
@@ -127,6 +150,7 @@ class MainWindow(QMainWindow):
         self._recent_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self._recent_table.setAlternatingRowColors(True)
         self._recent_table.verticalHeader().setVisible(False)
+        numbers_right(self._recent_table, 3)
         recent_layout.addWidget(self._recent_table)
         dashboard_layout.addWidget(recent_group, 1)
 
@@ -184,6 +208,7 @@ class MainWindow(QMainWindow):
         for index in range(self._stack.count()):
             self._stack.widget(index).layout().setContentsMargins(0, 0, 0, 0)
 
+        level_labels(self)
         self._setup_shortcuts()
         self._nav_list.setCurrentRow(0)
 
@@ -192,6 +217,7 @@ class MainWindow(QMainWindow):
             self._stack.setCurrentIndex(index)
             self._page_title.setText(self._nav_list.item(index).text())
             self._new_bill_button.setVisible(index != 1)
+            self._nav_name.setText(self._settings_service.get_setting("business_name", "") or "Billing")
             self._refresh_current_view(index)
 
     def _refresh_current_view(self, index: int) -> None:
@@ -245,13 +271,12 @@ class MainWindow(QMainWindow):
         with sorting_paused(self._recent_table):
             self._recent_table.setRowCount(len(stats.recent_bills))
             for row, bill in enumerate(stats.recent_bills):
-                bill_date = bill.bill_datetime.strftime("%Y-%m-%d") if bill.bill_datetime else ""
                 items = (
                     QTableWidgetItem(bill.bill_number or str(bill.id)),
                     QTableWidgetItem(bill.customer_name or ""),
-                    QTableWidgetItem(bill_date),
+                    DateItem(bill.bill_datetime),
                     MoneyItem(Decimal(bill.total or 0), self._currency_symbol),
-                    QTableWidgetItem(bill.payment_status or ""),
+                    status_item(bill.payment_status or ""),
                 )
                 for column, item in enumerate(items):
                     self._recent_table.setItem(row, column, item)

@@ -39,7 +39,14 @@ from ..services.restore_service import RestoreService
 from ..services.service_catalog import ServiceCatalog, is_sac_code
 from ..services.settings_service import SettingsService
 from ..services.staff_service import StaffService
-from .helpers import confirm_action, plain_number_validator, sorting_paused
+from .helpers import (
+    MoneyItem,
+    confirm_action,
+    number_item,
+    numbers_right,
+    plain_number_validator,
+    sorting_paused,
+)
 from .dialogs.log_viewer_dialog import LogViewerDialog
 from .dialogs.service_dialog import ServiceDialog
 from .dialogs.staff_dialog import StaffDialog
@@ -124,10 +131,12 @@ class SettingsView(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         content = QWidget()
+        content.setMaximumWidth(760)
         layout = QFormLayout(content)
 
         self.business_name_input = QLineEdit()
         self.business_address_input = QTextEdit()
+        self.business_address_input.setMaximumHeight(72)
         self.business_phone_input = QLineEdit()
         phone_regex = QRegularExpression(r"^\+?[0-9\-\s\(\)]{7,20}$")
         self.business_phone_input.setValidator(QRegularExpressionValidator(phone_regex, self))
@@ -152,7 +161,7 @@ class SettingsView(QWidget):
 
         self.google_review_link_input = QLineEdit()
         self.receipt_footer_message_input = QTextEdit()
-        self.receipt_footer_message_input.setMaximumHeight(100)
+        self.receipt_footer_message_input.setMaximumHeight(72)
 
         layout.addRow("Business Name:", self.business_name_input)
         layout.addRow("Business Address:", self.business_address_input)
@@ -166,6 +175,7 @@ class SettingsView(QWidget):
         layout.addRow("Instagram Handle:", self.business_instagram_input)
         layout.addRow("Tagline:", self.business_tagline_input)
         layout.addRow("Business Logo:", logo_row)
+        layout.labelForField(logo_row).setBuddy(self.business_logo_path_input)
         layout.addRow("Google Review Link:", self.google_review_link_input)
         layout.addRow("Receipt Footer:", self.receipt_footer_message_input)
 
@@ -274,6 +284,7 @@ class SettingsView(QWidget):
         self.staff_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.staff_table.setAlternatingRowColors(True)
         self.staff_table.verticalHeader().setVisible(False)
+        numbers_right(self.staff_table, 4)
         layout.addWidget(self.staff_table)
 
         button_layout = QHBoxLayout()
@@ -303,7 +314,9 @@ class SettingsView(QWidget):
                     self.staff_table.setItem(i, 2, QTableWidgetItem(staff.phone or ""))
                     self.staff_table.setItem(i, 3, QTableWidgetItem("Yes" if staff.active else "No"))
                     rate = staff.commission_percent
-                    self.staff_table.setItem(i, 4, QTableWidgetItem(f"{float(rate):g}%" if rate else ""))
+                    commission = QTableWidgetItem(f"{float(rate):g}%" if rate else "")
+                    commission.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                    self.staff_table.setItem(i, 4, commission)
                     self.staff_table.item(i, 0).setData(Qt.ItemDataRole.UserRole, staff.id)
         finally:
             self.staff_table.blockSignals(False)
@@ -404,6 +417,7 @@ class SettingsView(QWidget):
         self.services_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.services_table.setAlternatingRowColors(True)
         self.services_table.verticalHeader().setVisible(False)
+        numbers_right(self.services_table, 2, 3)
         layout.addWidget(self.services_table)
 
         button_layout = QHBoxLayout()
@@ -476,6 +490,7 @@ class SettingsView(QWidget):
         self.services_table.blockSignals(True)
         try:
             service_list = self._service_catalog.list_all()
+            symbol = self._settings_service.get_setting("currency_symbol", "\u20B9") or "\u20B9"
             with sorting_paused(self.services_table):
                 self.services_table.setRowCount(len(service_list))
                 for i, service in enumerate(service_list):
@@ -484,14 +499,14 @@ class SettingsView(QWidget):
                     self.services_table.setItem(
                         i,
                         2,
-                        QTableWidgetItem(str(service.price) if service.price is not None else ""),
+                        MoneyItem(service.price, symbol) if service.price is not None else QTableWidgetItem(""),
                     )
                     self.services_table.setItem(
                         i,
                         3,
-                        QTableWidgetItem(
-                            str(service.duration_minutes) if service.duration_minutes is not None else ""
-                        ),
+                        number_item(service.duration_minutes)
+                        if service.duration_minutes is not None
+                        else QTableWidgetItem(""),
                     )
                     self.services_table.setItem(i, 4, QTableWidgetItem("Yes" if service.active else "No"))
                     self.services_table.item(i, 0).setData(Qt.ItemDataRole.UserRole, service.id)

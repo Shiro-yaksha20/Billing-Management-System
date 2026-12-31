@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import QDialog, QFormLayout, QHBoxLayout, QLineEdit, QMessa
 from ...exceptions.business_errors import InsufficientDataError, StaffNotFoundError
 from ...exceptions.validation_errors import ValidationError
 from ...services.staff_service import StaffService
-from ..helpers import plain_number_validator
+from ..helpers import level_labels, plain_number_validator
 
 
 class StaffDialog(QDialog):
@@ -62,6 +62,7 @@ class StaffDialog(QDialog):
 
         save_button.clicked.connect(self.save_staff)
         cancel_button.clicked.connect(self.reject)
+        level_labels(self)
 
     def save_staff(self) -> None:
         try:

@@ -7,21 +7,27 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import QLocale, Qt
-from PyQt6.QtGui import QDoubleValidator
+from PyQt6.QtGui import QColor, QDoubleValidator
 from PyQt6.QtWidgets import (
+    QComboBox,
+    QDateEdit,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
+
+from .theme import COLORS
 
 if TYPE_CHECKING:
     from ..dto.bill_dto import BillData
@@ -79,6 +85,53 @@ class MoneyItem(QTableWidgetItem):
 
     def __lt__(self, other: QTableWidgetItem) -> bool:
         return self.amount < other.amount if isinstance(other, MoneyItem) else super().__lt__(other)
+
+
+def number_item(value: int) -> QTableWidgetItem:
+    """A right-aligned whole number."""
+    item = QTableWidgetItem()
+    item.setData(Qt.ItemDataRole.DisplayRole, value)  # sorts as a number
+    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+    return item
+
+
+class DateItem(QTableWidgetItem):
+    """A day such as 31 Dec 2026 that sorts by date, not by its text."""
+
+    def __init__(self, moment: datetime | None) -> None:
+        super().__init__(f"{moment:%d %b %Y}" if moment else "")
+        self.day = f"{moment:%Y-%m-%d}" if moment else ""
+
+    def __lt__(self, other: QTableWidgetItem) -> bool:
+        return self.day < other.day if isinstance(other, DateItem) else super().__lt__(other)
+
+
+def status_item(status: str) -> QTableWidgetItem:
+    """A payment status; one that still needs attention, or no longer counts, stands out."""
+    item = QTableWidgetItem(status)
+    color = {"Pending": "accent", "Cancelled": "danger"}.get(status)
+    if color:
+        item.setForeground(QColor(COLORS[color]))
+        font = item.font()
+        font.setBold(True)
+        item.setFont(font)
+    return item
+
+
+def numbers_right(table: QTableWidget, *columns: int) -> None:
+    """Put the headings of number columns above their numbers."""
+    for column in columns:
+        table.horizontalHeaderItem(column).setTextAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
+
+
+def level_labels(root: QWidget) -> None:
+    """Center each form label on its one-line field; Qt leaves it a few pixels high."""
+    for label in root.findChildren(QLabel):
+        field = label.buddy()
+        if isinstance(field, (QLineEdit, QComboBox, QDateEdit)) or (field and field.objectName() == "bill_total"):
+            label.setMinimumHeight(34)
 
 
 def open_pdf(pdf_path: str | None, parent: QWidget, title: str = "Receipt") -> None:

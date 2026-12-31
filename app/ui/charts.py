@@ -117,7 +117,8 @@ class UpiCode(QWidget):
         super().__init__(parent)
         self.link = ""
         self._modules: list[list[bool]] = []
-        self.setFixedSize(190, 190)
+        self.setFixedHeight(190)
+        self.setMinimumWidth(190)
         self.setAccessibleName("UPI payment code")
 
     def show_link(self, link: str) -> None:
@@ -131,9 +132,10 @@ class UpiCode(QWidget):
         painter.fillRect(self.rect(), QColor("white"))
         if not self._modules:
             return
-        size = self.width() // (len(self._modules) + 8)  # four empty squares on every side
-        start = (self.width() - size * len(self._modules)) // 2
+        size = self.height() // (len(self._modules) + 8)  # four empty squares on every side
+        left = (self.width() - size * len(self._modules)) // 2
+        top = (self.height() - size * len(self._modules)) // 2
         for y, row in enumerate(self._modules):
             for x, dark in enumerate(row):
                 if dark:
-                    painter.fillRect(start + x * size, start + y * size, size, size, QColor("black"))
+                    painter.fillRect(left + x * size, top + y * size, size, size, QColor("black"))

@@ -31,5 +31,7 @@ def qr_modules(text: str) -> list[list[bool]]:
 def qr_drawing(text: str, size: float) -> Drawing:
     """Return the QR code as a drawing for a PDF."""
     drawing = Drawing(size, size)
+    # Flush with the text beside it: the page margin is the quiet zone on the left.
+    drawing.transform = (1, 0, 0, 1, -4 * size / (len(qr_modules(text)) + 8), 0)
     drawing.add(QrCodeWidget(text, barLevel="M", barWidth=size, barHeight=size))
     return drawing

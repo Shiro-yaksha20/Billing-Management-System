@@ -45,6 +45,7 @@ from .charts import UpiCode
 from .helpers import (
     confirm_action,
     format_money,
+    numbers_right,
     open_pdf,
     plain_number_validator,
     send_whatsapp_receipt,
@@ -116,18 +117,6 @@ class BillingView(QWidget):
         scroll.setWidget(scroll_content)
         self._main_layout.addWidget(scroll)
 
-        progress_group = QGroupBox("Progress")
-        progress_layout = QVBoxLayout()
-        self._customer_status_label = QLabel("Customer: Pending")
-        self._services_status_label = QLabel("Services: Pending")
-        self._payment_status_label = QLabel("Payment: Pending")
-        self._ready_status_label = QLabel("")
-        progress_layout.addWidget(self._customer_status_label)
-        progress_layout.addWidget(self._services_status_label)
-        progress_layout.addWidget(self._payment_status_label)
-        progress_layout.addWidget(self._ready_status_label)
-        progress_group.setLayout(progress_layout)
-
         customer_group = QGroupBox("1. Customer")
         customer_layout = QFormLayout()
         self.customer_search_input = QLineEdit()
@@ -170,6 +159,7 @@ class BillingView(QWidget):
         self.services_table.setAlternatingRowColors(True)
         self.services_table.verticalHeader().setVisible(False)
         self.services_table.setMinimumHeight(170)
+        numbers_right(self.services_table, 1, 2, 3)
         services_layout.addWidget(self.services_table)
 
         service_controls_layout = QHBoxLayout()
@@ -182,14 +172,16 @@ class BillingView(QWidget):
         self.service_search_input.textChanged.connect(self.filter_services_by_search)
 
         self.service_combo = QComboBox()
-        self.add_service_button = QPushButton("Add Service")
-        self.remove_service_button = QPushButton("Remove Service")
+        self.add_service_button = QPushButton("Add")
+        self.remove_service_button = QPushButton("Remove")
 
+        for combo in (self.category_combo, self.service_combo):
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(8)
         service_controls_layout.addWidget(self.category_combo, 1)
         service_controls_layout.addWidget(self.service_search_input, 1)
-        service_controls_layout.addWidget(self.service_combo, 2)
         service_buttons_layout = QHBoxLayout()
-        service_buttons_layout.addStretch(1)
+        service_buttons_layout.addWidget(self.service_combo, 1)
         service_buttons_layout.addWidget(self.remove_service_button)
         service_buttons_layout.addWidget(self.add_service_button)
         services_layout.addLayout(service_controls_layout)
@@ -209,7 +201,7 @@ class BillingView(QWidget):
         totals_layout = QFormLayout()
         self.subtotal_label = QLabel(format_money(Decimal("0"), self._currency_symbol))
         self.discount_type_combo = QComboBox()
-        self.discount_type_combo.addItems([f"Flat ({self._currency_symbol})", "Percent (%)"])
+        self.discount_type_combo.addItems([self._currency_symbol, "%"])
         self.discount_input = QLineEdit("0")
         self.discount_input.setValidator(plain_number_validator(9999999.99, self))
         self.tax_input = QLineEdit("0")
@@ -220,8 +212,9 @@ class BillingView(QWidget):
 
         discount_layout = QHBoxLayout()
         discount_layout.addWidget(self.discount_type_combo)
-        discount_layout.addWidget(self.discount_input)
+        discount_layout.addWidget(self.discount_input, 1)
         totals_layout.addRow("Discount:", discount_layout)
+        totals_layout.labelForField(discount_layout).setBuddy(self.discount_input)
 
         totals_layout.addRow("Tax (%):", self.tax_input)
         totals_layout.addRow("Total:", self.total_label)
@@ -236,7 +229,7 @@ class BillingView(QWidget):
         payment_layout.addRow("Method:", self.payment_method_combo)
 
         self.transaction_id_input = QLineEdit()
-        self.transaction_id_input.setPlaceholderText("Transaction ID (UPI/Card)")
+        self.transaction_id_input.setPlaceholderText("Optional")
         payment_layout.addRow("Transaction ID:", self.transaction_id_input)
 
         self.payment_status_combo = QComboBox()
@@ -251,8 +244,11 @@ class BillingView(QWidget):
 
         payment_group.setLayout(payment_layout)
         right_panel.addWidget(payment_group)
-        right_panel.addWidget(progress_group)
         right_panel.addStretch(1)
+
+        self.missing_label = QLabel()
+        self.missing_label.setObjectName("missing")
+        self._main_layout.addWidget(self.missing_label)
 
         action_button_layout = QHBoxLayout()
         self.preview_button = QPushButton("Preview")
@@ -291,7 +287,7 @@ class BillingView(QWidget):
 
     def refresh(self) -> None:
         self._currency_symbol = self._settings_service.get_setting("currency_symbol", "\u20B9") or "\u20B9"
-        self.discount_type_combo.setItemText(0, f"Flat ({self._currency_symbol})")
+        self.discount_type_combo.setItemText(0, self._currency_symbol)
         self.load_staff()
         self.load_services()
         if not self.selected_customer and self.services_table.rowCount() == 0:
@@ -485,6 +481,8 @@ class BillingView(QWidget):
             price_item.setFlags(price_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             total_item.setFlags(total_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             id_item.setFlags(id_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            for item in (qty_item, price_item, total_item):
+                item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self.services_table.setItem(row_position, 2, price_item)
             self.services_table.setItem(row_position, 3, total_item)
             self.services_table.setItem(row_position, 4, id_item)
@@ -785,19 +783,5 @@ class BillingView(QWidget):
     def _update_progress_status(self) -> None:
         customer_done = self.selected_customer is not None
         services_done = self.services_table.rowCount() > 0
-        payment_done = bool(self.payment_method_combo.currentText())
-
-        self._customer_status_label.setText(
-            f"Customer: {'Done' if customer_done else 'Pending'}"
-        )
-        self._services_status_label.setText(
-            f"Services: {'Done' if services_done else 'Pending'}"
-        )
-        self._payment_status_label.setText(
-            f"Payment: {'Done' if payment_done else 'Pending'}"
-        )
-
-        if customer_done and services_done and payment_done:
-            self._ready_status_label.setText("Ready to Save")
-        else:
-            self._ready_status_label.setText("")
+        missing = [name for name, done in (("customer", customer_done), ("service", services_done)) if not done]
+        self.missing_label.setText(f"Still needed: {', '.join(missing)}" if missing else "Ready to save")

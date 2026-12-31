@@ -21,6 +21,7 @@ from ...dto.customer_dto import CustomerData
 from ...exceptions.business_errors import CustomerNotFoundError, InsufficientDataError
 from ...exceptions.validation_errors import ValidationError
 from ...services.customer_service import CustomerService
+from ..helpers import level_labels
 
 
 class CustomerDialog(QDialog):
@@ -77,6 +78,7 @@ class CustomerDialog(QDialog):
 
         save_button.clicked.connect(self.save_customer)
         cancel_button.clicked.connect(self.reject)
+        level_labels(self)
 
     def save_customer(self) -> None:
         name = self.name_input.text().strip()

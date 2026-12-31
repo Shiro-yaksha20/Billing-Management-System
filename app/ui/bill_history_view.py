@@ -34,7 +34,16 @@ from ..exceptions.validation_errors import ValidationError
 from ..services.billing_service import BillingService
 from ..services.notification_service import NotificationService
 from ..services.settings_service import SettingsService
-from .helpers import MoneyItem, confirm_action, open_pdf, send_whatsapp_receipt, sorting_paused
+from .helpers import (
+    DateItem,
+    MoneyItem,
+    confirm_action,
+    numbers_right,
+    open_pdf,
+    send_whatsapp_receipt,
+    sorting_paused,
+    status_item,
+)
 
 
 class BillHistoryView(QWidget):
@@ -141,6 +150,7 @@ class BillHistoryView(QWidget):
             )
         self._bills_table.setAlternatingRowColors(True)
         self._bills_table.verticalHeader().setVisible(False)
+        numbers_right(self._bills_table, 3)
         layout.addWidget(self._bills_table)
 
         action_layout = QHBoxLayout()
@@ -198,7 +208,6 @@ class BillHistoryView(QWidget):
             self._bills_table.setRowCount(len(bills))
             for row, bill in enumerate(bills):
                 bill_number = bill.bill_number or str(bill.id)
-                bill_date = bill.bill_datetime.strftime("%Y-%m-%d") if bill.bill_datetime else ""
                 customer_name = bill.customer_name or f"#{bill.customer_id}"
                 total = MoneyItem(Decimal(bill.total or 0), self._currency_symbol)
                 payment = bill.payment_method or ""
@@ -206,11 +215,11 @@ class BillHistoryView(QWidget):
                 whatsapp = bill.whatsapp_status or ""
 
                 self._bills_table.setItem(row, 0, QTableWidgetItem(bill_number))
-                self._bills_table.setItem(row, 1, QTableWidgetItem(bill_date))
+                self._bills_table.setItem(row, 1, DateItem(bill.bill_datetime))
                 self._bills_table.setItem(row, 2, QTableWidgetItem(customer_name))
                 self._bills_table.setItem(row, 3, total)
                 self._bills_table.setItem(row, 4, QTableWidgetItem(payment))
-                self._bills_table.setItem(row, 5, QTableWidgetItem(status))
+                self._bills_table.setItem(row, 5, status_item(status))
                 self._bills_table.setItem(row, 6, QTableWidgetItem(whatsapp))
                 self._bills_table.item(row, 0).setData(Qt.ItemDataRole.UserRole, bill)
 

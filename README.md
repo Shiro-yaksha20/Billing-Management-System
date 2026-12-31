@@ -37,6 +37,8 @@ A Windows billing app for salons and other service businesses. Pick a customer, 
 
 ![Reports page: sales by day, busy hours and payments](docs/images/reports.webp)
 
+![A tax invoice made by the app, with made-up data](docs/images/invoice.webp)
+
 The screenshots show made-up data.
 
 ---
@@ -206,7 +208,7 @@ python -m pytest
 python -m pytest --cov=app --cov-report=term-missing
 ```
 
-**Current status:** 522 automated tests, run on Linux and Windows. On Windows, every push also builds the app, starts it twice and checks that its data is still there.
+**Current status:** 547 automated tests, run on Linux and Windows. On Windows, every push also builds the app, starts it twice and checks that its data is still there.
 
 ---
 

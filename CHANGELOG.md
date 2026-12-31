@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-31
+
 ### Added
 - **Reports page**: paid sales by day or month, busy hours, payment methods, best services and sales per staff member, for any period. "Save as Excel" writes it all to one file.
 - **Day closing**: count the drawer at the end of the day and see at once if cash is short or over. An unpaid bill counts on the day its money came in.
@@ -14,11 +16,15 @@ All notable changes to this project will be documented in this file.
 - **Call back**: customers not seen for 60 days, or any number you choose, with a WhatsApp message ready to send.
 
 ### Changed
+- **New receipt design** on A4 paper: the salon and the bill number at the top, columns that line up, darker text, and the total as the largest figure. An unpaid bill says "Amount due". A long bill repeats its headings on the next page.
+- Tidier screens: headings stand above their columns, labels are level with their fields, dates read 31 Dec 2026, and unpaid or cancelled bills stand out. The salon's name is at the top of the menu, and the dashboard shows the last 15 bills.
+- New Bill says what is still missing, and the discount box has room for large amounts.
 - "Mark as Paid" asks how the customer paid.
 - Amounts below zero have the minus sign in front.
 
 ### Fixed
 - After importing a backup from an older version, the app could show errors until it was restarted.
+- Prices and durations in Settings > Services were sorted as text, so 100 came before 20.
 
 ## [3.1.0] - 2026-12-31
 

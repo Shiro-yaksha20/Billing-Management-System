@@ -35,7 +35,16 @@ from ..services.notification_service import NotificationService
 from ..services.report_service import ReportService
 from ..services.settings_service import SettingsService
 from .charts import BarChart
-from .helpers import MoneyItem, add_stat_card, format_money, plain_number_validator, sorting_paused
+from .helpers import (
+    DateItem,
+    MoneyItem,
+    add_stat_card,
+    format_money,
+    number_item,
+    numbers_right,
+    plain_number_validator,
+    sorting_paused,
+)
 
 CHOSEN = "Chosen dates"
 PERIODS = ["Today", "This week", "This month", "Last month", "This year", CHOSEN]
@@ -57,19 +66,10 @@ def period_dates(period: str, today: date) -> tuple[date, date]:
     return month, today
 
 
-def _number_item(value: int) -> QTableWidgetItem:
-    item = QTableWidgetItem()
-    item.setData(Qt.ItemDataRole.DisplayRole, value)  # sorts as a number
-    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-    return item
-
-
 def _table(headers: list[str], numbers_from: int) -> QTableWidget:
     table = QTableWidget(0, len(headers))
     table.setHorizontalHeaderLabels(headers)
-    for column in range(len(headers)):
-        side = Qt.AlignmentFlag.AlignRight if column >= numbers_from else Qt.AlignmentFlag.AlignLeft
-        table.horizontalHeaderItem(column).setTextAlignment(side | Qt.AlignmentFlag.AlignVCenter)
+    numbers_right(table, *range(numbers_from, len(headers)))
     table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
     table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
     table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
@@ -187,7 +187,7 @@ class ReportsView(QWidget):
         self._fill(
             self.staff_table,
             [
-                (QTableWidgetItem(row.name), _number_item(row.bills), self._money(row.sales),
+                (QTableWidgetItem(row.name), number_item(row.bills), self._money(row.sales),
                  self._money(row.commission))
                 for row in report.staff
             ],
@@ -269,7 +269,7 @@ class ReportsView(QWidget):
         for table, rows in ((self.services_table, report.services), (self.payments_table, report.payments)):
             self._fill(
                 table,
-                [(QTableWidgetItem(name), _number_item(count), self._money(total)) for name, count, total in rows],
+                [(QTableWidgetItem(name), number_item(count), self._money(total)) for name, count, total in rows],
             )
 
     # Staff
@@ -368,7 +368,7 @@ class ReportsView(QWidget):
         self._fill(
             self.closings_table,
             [
-                (QTableWidgetItem(f"{c.day:%Y-%m-%d}"), self._money(c.expected), self._money(c.counted),
+                (DateItem(c.day), self._money(c.expected), self._money(c.counted),
                  self._money(c.difference), QTableWidgetItem(c.note))
                 for c in reversed(closings)
             ],
@@ -414,8 +414,8 @@ class ReportsView(QWidget):
             self.away_table,
             [
                 (QTableWidgetItem(c.name), QTableWidgetItem(c.phone),
-                 QTableWidgetItem(f"{c.last_visit_at:%Y-%m-%d}"),
-                 _number_item((self._today - c.last_visit_at.date()).days))
+                 DateItem(c.last_visit_at),
+                 number_item((self._today - c.last_visit_at.date()).days))
                 for c in self._customer_service.customers_away(self.away_days.value())
             ],
         )

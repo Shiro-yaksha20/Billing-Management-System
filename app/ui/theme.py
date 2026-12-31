@@ -24,7 +24,11 @@ QLabel, QCheckBox { color: %(text)s; font-size: 14px; }
 QLabel#page_title { font-size: 26px; font-weight: 700; }
 QLabel#stat_label { color: %(text_soft)s; font-size: 13px; }
 QLabel#stat_value { font-size: 24px; font-weight: 700; }
-QLabel#bill_total { font-size: 24px; font-weight: 700; }
+QLabel#bill_total { font-size: 28px; font-weight: 700; }
+QLabel#missing { color: %(text_soft)s; }
+
+QWidget#nav_panel { background-color: %(text)s; }
+QLabel#nav_name { color: white; font-size: 16px; font-weight: 700; padding: 18px 20px 4px 20px; }
 
 QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: none; }
 
@@ -32,7 +36,7 @@ QListWidget#nav_sidebar {
     background-color: %(text)s;
     color: #e4ddf0;
     border: none;
-    padding-top: 14px;
+    padding-top: 10px;
     font-size: 15px;
     outline: 0;
 }
@@ -111,18 +115,20 @@ QTableWidget {
     color: %(text)s;
     border: 1px solid %(border)s;
     border-radius: 6px;
-    gridline-color: transparent;
+    qproperty-showGrid: false;
     font-size: 14px;
     selection-background-color: %(tint)s;
     selection-color: %(text)s;
 }
 QTableWidget::item { padding: 7px 10px; }
+QGroupBox QTableWidget, QTabWidget QTableWidget { border: none; border-radius: 0; }
+QHeaderView { qproperty-defaultAlignment: 'AlignLeft | AlignVCenter'; background-color: %(card)s; border: none; }
 QHeaderView::section {
     background-color: %(card)s;
     color: %(text_soft)s;
     border: none;
     border-bottom: 1px solid %(accent)s;
-    padding: 9px 10px;
+    padding: 9px 13px;
     font-size: 13px;
     font-weight: 600;
 }

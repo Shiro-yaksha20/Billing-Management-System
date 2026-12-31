@@ -27,7 +27,15 @@ from ..services.billing_service import BillingService
 from ..services.customer_service import CustomerService
 from ..services.notification_service import NotificationService
 from ..services.settings_service import SettingsService
-from .helpers import MoneyItem, open_pdf, send_whatsapp_receipt, sorting_paused
+from .helpers import (
+    DateItem,
+    MoneyItem,
+    numbers_right,
+    open_pdf,
+    send_whatsapp_receipt,
+    sorting_paused,
+    status_item,
+)
 from .dialogs.customer_dialog import CustomerDialog
 
 
@@ -95,6 +103,7 @@ class CustomerView(QWidget):
         self.bills_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.bills_table.setAlternatingRowColors(True)
         self.bills_table.verticalHeader().setVisible(False)
+        numbers_right(self.bills_table, 2)
         bills_layout.addWidget(self.bills_table)
         self.view_receipt_btn = QPushButton("View Receipt PDF")
         self.view_receipt_btn.clicked.connect(self.view_selected_receipt)
@@ -149,8 +158,7 @@ class CustomerView(QWidget):
     def _set_customer_row(self, row: int, customer: CustomerData) -> None:
         self.customer_table.setItem(row, 0, QTableWidgetItem(customer.name))
         self.customer_table.setItem(row, 1, QTableWidgetItem(customer.phone))
-        last_visit = customer.last_visit_at.strftime("%Y-%m-%d") if customer.last_visit_at else "N/A"
-        self.customer_table.setItem(row, 2, QTableWidgetItem(last_visit))
+        self.customer_table.setItem(row, 2, DateItem(customer.last_visit_at))
         self.customer_table.setItem(row, 3, QTableWidgetItem(str(customer.id)))
 
     def search_customers(self) -> None:
@@ -184,15 +192,14 @@ class CustomerView(QWidget):
             with sorting_paused(self.bills_table):
                 for i, bill in enumerate(bills):
                     self.bills_table.setItem(i, 0, QTableWidgetItem(str(bill.bill_number or bill.id)))
-                    bill_date = bill.bill_datetime.strftime("%Y-%m-%d") if bill.bill_datetime else ""
-                    self.bills_table.setItem(i, 1, QTableWidgetItem(bill_date))
+                    self.bills_table.setItem(i, 1, DateItem(bill.bill_datetime))
                     self.bills_table.setItem(
                         i,
                         2,
                         MoneyItem(Decimal(bill.total or 0), self._currency_symbol),
                     )
                     self.bills_table.setItem(i, 3, QTableWidgetItem(bill.payment_method or ""))
-                    self.bills_table.setItem(i, 4, QTableWidgetItem(bill.payment_status or "Paid"))
+                    self.bills_table.setItem(i, 4, status_item(bill.payment_status or "Paid"))
                     self.bills_table.item(i, 0).setData(Qt.ItemDataRole.UserRole, bill)
         except CustomerNotFoundError:
             self.notes_area.clear()

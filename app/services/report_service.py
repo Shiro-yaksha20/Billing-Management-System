@@ -11,7 +11,7 @@ from xml.sax.saxutils import escape
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import letter
+from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
@@ -406,7 +406,7 @@ class ReportService:
                 Decimal("0"),
             )
 
-            doc = SimpleDocTemplate(output_path, pagesize=letter)
+            doc = SimpleDocTemplate(output_path, pagesize=A4)
             styles = getSampleStyleSheet()
             styles["Normal"].fontName = DEFAULT_FONT  # the built-in fonts have no rupee sign
             story = [Paragraph("Bills Summary Report", styles["Heading1"])]

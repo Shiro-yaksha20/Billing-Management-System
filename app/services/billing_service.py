@@ -237,7 +237,7 @@ class BillingService:
         """Get statistics for the dashboard."""
         today = date.today()
         stats_data = self._bill_repo.get_daily_stats(today)
-        recent_bills = list(self._bill_repo.find_recent(limit=5))
+        recent_bills = list(self._bill_repo.find_recent(limit=15))
 
         return DashboardStats(
             today_sales=stats_data["paid_total"],

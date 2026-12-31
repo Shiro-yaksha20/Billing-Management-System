@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
-from reportlab.lib.pagesizes import letter
+from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.lib.utils import ImageReader
@@ -20,11 +20,11 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
     HRFlowable,
     Image,
+    KeepTogether,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
     Table,
-    TableStyle,
 )
 
 from ..constants import ASSETS_DIR, RECEIPTS_DIR
@@ -37,96 +37,60 @@ if TYPE_CHECKING:
 
 try:
     pdfmetrics.registerFont(TTFont("DejaVuSans", str(ASSETS_DIR / "DejaVuSans.ttf")))
-    DEFAULT_FONT = "DejaVuSans"
+    pdfmetrics.registerFont(TTFont("DejaVuSans-Bold", str(ASSETS_DIR / "DejaVuSans-Bold.ttf")))
+    DEFAULT_FONT, BOLD_FONT = "DejaVuSans", "DejaVuSans-Bold"
 except Exception:
-    DEFAULT_FONT = "Helvetica"
+    DEFAULT_FONT, BOLD_FONT = "Helvetica", "Helvetica-Bold"
 
-# ── Colour palette ──────────────────────────────────────────────────
-ACCENT = colors.HexColor("#C8965A")        # warm gold / amber
-DARK_BG = colors.HexColor("#2C3E50")       # slate header
-DARK_TEXT = colors.HexColor("#2C3E50")
-LIGHT_TEXT = colors.HexColor("#7F8C8D")
-ROW_ALT = colors.HexColor("#F8F9FA")       # subtle alternate row
-WHITE = colors.white
-BLACK = colors.black
+# The app's own colours, dark enough to read on paper
+INK = colors.HexColor("#2B2438")
+SOFT = colors.HexColor("#574D69")
+ACCENT = colors.HexColor("#6B5594")
+HAIRLINE = colors.HexColor("#D6CCE4")
+
+WIDTH = A4[0] - 1.2 * inch - 12  # ReportLab keeps 6 points free on each side
 
 
 def _build_styles():
     """Create all paragraph styles used in the receipt."""
-    base = dict(fontName=DEFAULT_FONT)
+    def style(name, size, leading, color=INK, font=DEFAULT_FONT, align=0, **more):
+        return ParagraphStyle(
+            name, fontName=font, fontSize=size, leading=leading, textColor=color, alignment=align, **more
+        )
+
     return {
-        "business_name": ParagraphStyle(
-            "BusinessName", **base, fontSize=22, leading=26,
-            alignment=TA_CENTER, textColor=DARK_TEXT,
-            spaceAfter=2,
-        ),
-        "business_sub": ParagraphStyle(
-            "BusinessSub", **base, fontSize=9, leading=12,
-            alignment=TA_CENTER, textColor=LIGHT_TEXT,
-        ),
-        "section_title": ParagraphStyle(
-            "SectionTitle", **base, fontSize=10, leading=14,
-            textColor=ACCENT, spaceBefore=6, spaceAfter=4,
-        ),
-        "label": ParagraphStyle(
-            "Label", **base, fontSize=8.5, leading=11,
-            textColor=LIGHT_TEXT,
-        ),
-        "value": ParagraphStyle(
-            "Value", **base, fontSize=9.5, leading=13,
-            textColor=DARK_TEXT,
-        ),
-        "value_right": ParagraphStyle(
-            "ValueRight", **base, fontSize=9.5, leading=13,
-            textColor=DARK_TEXT, alignment=TA_RIGHT,
-        ),
-        "total_label": ParagraphStyle(
-            "TotalLabel", **base, fontSize=12, leading=16,
-            textColor=DARK_TEXT, alignment=TA_RIGHT,
-        ),
-        "total_value": ParagraphStyle(
-            "TotalValue", **base, fontSize=14, leading=18,
-            textColor=ACCENT, alignment=TA_RIGHT,
-        ),
-        "footer": ParagraphStyle(
-            "Footer", **base, fontSize=9, leading=12,
-            alignment=TA_CENTER, textColor=LIGHT_TEXT,
-            spaceBefore=4,
-        ),
-        "document_title": ParagraphStyle(
-            "DocumentTitle", **base, fontSize=11, leading=14,
-            alignment=TA_CENTER, textColor=DARK_TEXT,
-        ),
-        "preview_banner": ParagraphStyle(
-            "PreviewBanner", **base, fontSize=12, leading=16,
-            alignment=TA_CENTER, textColor=colors.red,
-            spaceBefore=4, spaceAfter=4,
-        ),
-        "table_header": ParagraphStyle(
-            "TableHeader", **base, fontSize=8.5, leading=11,
-            textColor=WHITE, alignment=TA_LEFT,
-        ),
-        "table_header_right": ParagraphStyle(
-            "TableHeaderRight", **base, fontSize=8.5, leading=11,
-            textColor=WHITE, alignment=TA_RIGHT,
-        ),
-        "table_cell": ParagraphStyle(
-            "TableCell", **base, fontSize=9, leading=12,
-            textColor=DARK_TEXT,
-        ),
-        "table_cell_right": ParagraphStyle(
-            "TableCellRight", **base, fontSize=9, leading=12,
-            textColor=DARK_TEXT, alignment=TA_RIGHT,
-        ),
+        "business_name": style("BusinessName", 19, 24, font=BOLD_FONT, spaceAfter=3),
+        "business_sub": style("BusinessSub", 9, 13, SOFT),
+        "document_title": style("DocumentTitle", 10, 14, ACCENT, BOLD_FONT, TA_RIGHT),
+        "document_number": style("DocumentNumber", 12, 17, font=BOLD_FONT, align=TA_RIGHT),
+        "document_date": style("DocumentDate", 9, 13, SOFT, align=TA_RIGHT),
+        "label": style("Label", 8.5, 12, SOFT),
+        "label_right": style("LabelRight", 8.5, 12, SOFT, align=TA_RIGHT),
+        "value": style("Value", 9.5, 14),
+        "value_right": style("ValueRight", 9.5, 14, align=TA_RIGHT),
+        "total_label": style("TotalLabel", 11, 22, font=BOLD_FONT),
+        "total_value": style("TotalValue", 17, 22, ACCENT, BOLD_FONT, TA_RIGHT),
+        "preview_banner": style("PreviewBanner", 12, 16, colors.HexColor("#A63A3A"), BOLD_FONT, TA_CENTER),
     }
 
 
-def _divider(color=ACCENT, thickness=0.75):
+def _divider(color=INK, thickness=1):
     """Return a horizontal rule flowable."""
     return HRFlowable(
         width="100%", thickness=thickness,
-        color=color, spaceAfter=8, spaceBefore=8,
+        color=color, spaceAfter=10, spaceBefore=10,
     )
+
+
+def _columns(cells: list, widths: list) -> Table:
+    """Set blocks of text side by side, level at the top and flush with the margins."""
+    return Table([cells], colWidths=widths, style=[
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+    ])
 
 
 def _text(value: object) -> str:
@@ -152,7 +116,7 @@ def _logo(path: str | None) -> Image | None:
     try:
         width, height = ImageReader(path).getSize()
         scale = min(2.4 * inch / width, 0.9 * inch / height)
-        return Image(path, width=width * scale, height=height * scale)
+        return Image(path, width=width * scale, height=height * scale, hAlign="LEFT")
     except Exception as exc:
         logger.warning("Logo left out of the receipt: %s", exc)
         return None
@@ -183,7 +147,7 @@ def generate_receipt_pdf(
     try:
         doc = SimpleDocTemplate(
             temp_path,
-            pagesize=letter,
+            pagesize=A4,
             leftMargin=0.6 * inch,
             rightMargin=0.6 * inch,
             topMargin=0.5 * inch,
@@ -204,7 +168,7 @@ def generate_receipt_pdf(
     # ── Preview banner ──────────────────────────────────────────────
     if is_preview:
         story.append(Paragraph("PREVIEW — NOT A RECEIPT", s["preview_banner"]))
-        story.append(_divider(colors.red, 1))
+        story.append(_divider(colors.HexColor("#A63A3A")))
 
     # ── Business header ─────────────────────────────────────────────
     business_name = settings_service.get_setting("business_name", "") or "Receipt"
@@ -214,102 +178,55 @@ def generate_receipt_pdf(
     instagram = settings_service.get_setting("business_instagram", "")
     gstin = settings_service.get_setting("business_gstin", "")
 
+    is_tax_invoice = bool(gstin) and (receipt.tax_amount or Decimal("0")) > 0
+    is_unpaid = receipt.payment_status == "Pending"
+
+    seller = []
     logo = _logo(settings_service.get_setting("business_logo_path", ""))
     if logo:
-        story.extend([logo, Spacer(1, 6)])
-    story.append(Paragraph(_text(business_name.upper()), s["business_name"]))
-    for line in (tagline, business_address):
+        seller.extend([logo, Spacer(1, 6)])
+    seller.append(Paragraph(_text(business_name), s["business_name"]))
+    contact = "   ".join(part for part in (business_phone and f"Phone: {business_phone}", instagram) if part)
+    for line in (tagline, business_address, contact, gstin and f"GSTIN: {gstin}"):
         if line:
-            story.append(Paragraph(_text(line), s["business_sub"]))
-
-    contact_parts = [f"Phone: {business_phone}"] if business_phone else []
-    if instagram:
-        contact_parts.append(f"Instagram: {instagram}")
-    if contact_parts:
-        story.append(Paragraph(_text("  |  ".join(contact_parts)), s["business_sub"]))
-
-    if gstin:
-        story.append(Paragraph(_text(f"GSTIN: {gstin}"), s["business_sub"]))
-
+            seller.append(Paragraph(_text(line), s["business_sub"]))
+    document = [
+        Paragraph("TAX INVOICE" if is_tax_invoice else "RECEIPT", s["document_title"]),
+        Paragraph(_text(receipt.bill_number or receipt.bill_id), s["document_number"]),
+        Paragraph(receipt.bill_datetime.strftime("%d %b %Y, %I:%M %p"), s["document_date"]),
+    ]
+    story.append(_columns([seller, document], [WIDTH * 0.64, WIDTH * 0.36]))
     story.append(_divider())
-    is_tax_invoice = bool(gstin) and (receipt.tax_amount or Decimal("0")) > 0
-    if is_tax_invoice:
-        story.append(Paragraph("TAX INVOICE", s["document_title"]))
 
-    # ── Invoice & customer info (two-column) ────────────────────────
-    left_col = []
-    left_col.append(Paragraph("INVOICE DETAILS", s["section_title"]))
-    left_col.append(Paragraph("Invoice No", s["label"]))
-    left_col.append(Paragraph(
-        _text(receipt.bill_number or receipt.bill_id), s["value"]
+    # ── Customer, staff and payment ─────────────────────────────────
+    payment = " \u00b7 ".join(part for part in (receipt.payment_method, receipt.payment_status) if part)
+    details = [
+        ("Customer", receipt.customer_name, receipt.customer_phone),
+        ("Served by", receipt.staff_name, ""),
+        ("Payment", payment, receipt.transaction_id and f"ID: {receipt.transaction_id}"),
+    ]
+    story.append(_columns(
+        [
+            [Paragraph(label, s["label"]), Paragraph(_text(value), s["value"])]
+            + ([Paragraph(_text(extra), s["label"])] if extra else [])
+            for label, value, extra in details
+        ],
+        [WIDTH * 0.4, WIDTH * 0.27, WIDTH * 0.33],
     ))
-    left_col.append(Paragraph("Date", s["label"]))
-    left_col.append(Paragraph(
-        receipt.bill_datetime.strftime("%d %b %Y, %I:%M %p"), s["value"]
-    ))
-    left_col.append(Paragraph("Payment", s["label"]))
-    payment_text = receipt.payment_method
-    if receipt.payment_status:
-        payment_text += f" ({receipt.payment_status})"
-    left_col.append(Paragraph(_text(payment_text), s["value"]))
-    if receipt.transaction_id:
-        left_col.append(Paragraph("Transaction ID", s["label"]))
-        left_col.append(Paragraph(_text(receipt.transaction_id), s["value"]))
-
-    right_col = []
-    right_col.append(Paragraph("CUSTOMER", s["section_title"]))
-    right_col.append(Paragraph("Name", s["label"]))
-    right_col.append(Paragraph(_text(receipt.customer_name), s["value"]))
-    right_col.append(Paragraph("Phone", s["label"]))
-    right_col.append(Paragraph(_text(receipt.customer_phone), s["value"]))
-    right_col.append(Paragraph("Served By", s["label"]))
-    right_col.append(Paragraph(_text(receipt.staff_name), s["value"]))
-
-    # Wrap each column's items into a single-cell sub-table
-    left_table = Table([[item] for item in left_col], colWidths=[3.2 * inch])
-    left_table.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 0),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-        ("TOPPADDING", (0, 0), (-1, -1), 1),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
-    ]))
-    right_table = Table([[item] for item in right_col], colWidths=[3.2 * inch])
-    right_table.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 0),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-        ("TOPPADDING", (0, 0), (-1, -1), 1),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
-    ]))
-
-    info_table = Table(
-        [[left_table, right_table]],
-        colWidths=[3.5 * inch, 3.5 * inch],
-    )
-    info_table.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 0),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-    ]))
-    story.append(info_table)
-    story.append(Spacer(1, 10))
+    story.append(Spacer(1, 18))
 
     # ── Services table ──────────────────────────────────────────────
-    story.append(Paragraph("SERVICES", s["section_title"]))
-    story.append(Spacer(1, 4))
-
     # Header row
     header = [
-        Paragraph("Service", s["table_header"]),
-        Paragraph("Qty", s["table_header_right"]),
-        Paragraph("Price", s["table_header_right"]),
-        Paragraph("Total", s["table_header_right"]),
+        Paragraph("Service", s["label"]),
+        Paragraph("Qty", s["label_right"]),
+        Paragraph("Price", s["label_right"]),
+        Paragraph("Total", s["label_right"]),
     ]
     default_code = settings_service.get_setting("default_sac_code", "")
     codes = [item.sac_code or default_code for item in receipt.items]
     if any(codes):
-        header.insert(1, Paragraph("SAC", s["table_header"]))
+        header.insert(1, Paragraph("SAC", s["label"]))
     data = [header]
 
     for item, code in zip(receipt.items, codes):
@@ -319,71 +236,35 @@ def generate_receipt_pdf(
         if item.prepaid:
             svc_name = f"{svc_name} (prepaid visit)"
         row = [
-            Paragraph(_text(svc_name), s["table_cell"]),
-            Paragraph(str(item.quantity), s["table_cell_right"]),
-            Paragraph(_money(item.unit_price), s["table_cell_right"]),
-            Paragraph(_money(item.line_total), s["table_cell_right"]),
+            Paragraph(_text(svc_name), s["value"]),
+            Paragraph(str(item.quantity), s["value_right"]),
+            Paragraph(_money(item.unit_price), s["value_right"]),
+            Paragraph(_money(item.line_total), s["value_right"]),
         ]
         if any(codes):
-            row.insert(1, Paragraph(_text(code), s["table_cell"]))
+            row.insert(1, Paragraph(_text(code), s["value"]))
         data.append(row)
 
-    col_widths = [3.4 * inch, 0.6 * inch, 1.3 * inch, 1.3 * inch]
+    col_widths = [0.52, 0.1, 0.19, 0.19]
     if any(codes):
-        col_widths = [2.6 * inch, 0.8 * inch, 0.6 * inch, 1.3 * inch, 1.3 * inch]
-    svc_table = Table(data, colWidths=col_widths)
-
-    table_style_cmds = [
-        # Header styling
-        ("BACKGROUND", (0, 0), (-1, 0), DARK_BG),
-        ("TEXTCOLOR", (0, 0), (-1, 0), WHITE),
-        ("FONTNAME", (0, 0), (-1, -1), DEFAULT_FONT),
-        ("FONTSIZE", (0, 0), (-1, 0), 9),
-        # Padding
-        ("TOPPADDING", (0, 0), (-1, 0), 8),
-        ("BOTTOMPADDING", (0, 0), (-1, 0), 8),
-        ("TOPPADDING", (0, 1), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 1), (-1, -1), 6),
-        ("LEFTPADDING", (0, 0), (-1, -1), 8),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-        # Alignment
-        ("ALIGN", (0, 0), (0, -1), "LEFT"),
-        ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        # Grid lines – subtle
-        ("LINEBELOW", (0, 0), (-1, 0), 1, ACCENT),
-        ("LINEBELOW", (0, -1), (-1, -1), 0.5, colors.HexColor("#DEE2E6")),
-    ]
-
-    # Alternating row backgrounds
-    for i in range(1, len(data)):
-        if i % 2 == 0:
-            table_style_cmds.append(
-                ("BACKGROUND", (0, i), (-1, i), ROW_ALT)
-            )
-        # Subtle bottom border on each row
-        if i < len(data) - 1:
-            table_style_cmds.append(
-                ("LINEBELOW", (0, i), (-1, i), 0.25, colors.HexColor("#E9ECEF"))
-            )
-
-    svc_table.setStyle(TableStyle(table_style_cmds))
-    story.append(svc_table)
+        col_widths = [0.4, 0.13, 0.09, 0.19, 0.19]
+    last = len(data) - 1
+    story.append(Table(data, colWidths=[WIDTH * part for part in col_widths], repeatRows=1, style=[
+        ("LEFTPADDING", (0, 0), (0, -1), 0),
+        ("RIGHTPADDING", (-1, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, 0), 0),
+        ("TOPPADDING", (0, 1), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.75, INK),
+        ("LINEBELOW", (0, 1), (-1, last), 0.5, HAIRLINE),
+    ]))
     story.append(Spacer(1, 14))
 
     # ── Totals summary (right-aligned) ──────────────────────────────
-    totals_data = []
-
-    totals_data.append([
-        "", Paragraph("Subtotal", s["label"]),
-        Paragraph(_money(receipt.subtotal), s["value_right"]),
-    ])
-
+    sums = [("Subtotal", _money(receipt.subtotal))]
     if (receipt.discount_amount or Decimal("0")) > Decimal("0"):
-        totals_data.append([
-            "", Paragraph("Discount", s["label"]),
-            Paragraph(f"- {_money(receipt.discount_amount)}", s["value_right"]),
-        ])
+        sums.append(("Discount", f"\u2212{_money(receipt.discount_amount)}"))
 
     tax_pct = receipt.tax_percent or Decimal("0")
     tax_lines = [(f"Tax ({_percent(tax_pct)}%)", receipt.tax_amount)]
@@ -396,41 +277,28 @@ def generate_receipt_pdf(
             (f"CGST ({half}%)", central),
             (f"SGST ({half}%)", state),
         ]
-    for label, amount in tax_lines:
-        totals_data.append([
-            "", Paragraph(label, s["label"]), Paragraph(_money(amount), s["value_right"]),
-        ])
-
-    # Separator row before total
-    totals_data.append(["", "", ""])
-
+    sums.extend((label, _money(amount)) for label, amount in tax_lines)
+    totals_data = [[Paragraph(label, s["label"]), Paragraph(amount, s["value_right"])] for label, amount in sums]
     totals_data.append([
-        "", Paragraph("TOTAL", s["total_label"]),
+        Paragraph("Amount due" if is_unpaid else "Total", s["total_label"]),
         Paragraph(_money(receipt.total), s["total_value"]),
     ])
-
-    totals_table = Table(
-        totals_data,
-        colWidths=[0, 2.0 * inch, 1.6 * inch],
-    )
-    totals_style_cmds = [
-        ("ALIGN", (1, 0), (1, -1), "RIGHT"),
-        ("ALIGN", (2, 0), (2, -1), "RIGHT"),
+    totals_table = Table(totals_data, colWidths=[WIDTH * 0.2, WIDTH * 0.26], style=[
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-    ]
-    # The separator row (second to last) gets a top border
-    sep_row = len(totals_data) - 2
-    totals_style_cmds.append(
-        ("LINEBELOW", (1, sep_row), (-1, sep_row), 0.75, ACCENT)
-    )
-    totals_table.setStyle(TableStyle(totals_style_cmds))
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, -2), (-1, -2), 9),
+        ("LINEABOVE", (0, -1), (-1, -1), 0.75, INK),
+        # The label and the larger figure stand on one line.
+        ("VALIGN", (0, -1), (-1, -1), "TOP"),
+        ("TOPPADDING", (0, -1), (0, -1), 14),
+        ("TOPPADDING", (1, -1), (1, -1), 8),
+    ])
     payment_code = []
     upi_id = settings_service.get_setting("upi_id", "")
-    if upi_id and receipt.payment_status == "Pending" and receipt.total > 0:
+    if upi_id and is_unpaid and receipt.total > 0:
         note = "" if is_preview else receipt.bill_number or ""
         link = upi_link(
             upi_id, settings_service.get_setting("business_name", "") or "", receipt.total, note
@@ -440,49 +308,28 @@ def generate_receipt_pdf(
             Paragraph(f"Scan with any UPI app to pay {_money(receipt.total)}", s["label"]),
         ]
     # The payment code takes the empty space beside the totals.
-    story.append(Table(
-        [[payment_code, totals_table]],
-        colWidths=[3.4 * inch, 3.6 * inch],
-        style=[
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 0),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-        ],
-    ))
-    story.append(Spacer(1, 10))
-
+    closing = [_columns([payment_code, totals_table], [WIDTH * 0.54, WIDTH * 0.46])]
     if is_tax_invoice:
-        story.append(Spacer(1, 24))
-        story.append(Paragraph(_text(f"For {business_name}"), s["value_right"]))
-        story.append(Paragraph("Authorised signatory", s["value_right"]))
-        story.append(Spacer(1, 6))
+        closing.extend([
+            Spacer(1, 34),
+            Paragraph(_text(f"For {business_name}"), s["value_right"]),
+            Paragraph("Authorised signatory", s["label_right"]),
+        ])
+    story.append(KeepTogether(closing))
+    story.append(Spacer(1, 14))
 
     # ── Footer ──────────────────────────────────────────────────────
-    story.append(_divider(colors.HexColor("#DEE2E6"), 0.5))
-
+    story.append(_divider(HAIRLINE, 0.5))
     footer_msg = settings_service.get_setting(
         "receipt_footer_message",
         settings_service.get_setting("thank_you_message", "Thank you for your visit!"),
     )
-    story.append(Paragraph(_text(footer_msg), s["footer"]))
-    if instagram:
-        story.append(Paragraph(
-            _text(f"Follow us on Instagram: {instagram}"), s["footer"]
-        ))
-
+    thanks = [Paragraph(_text(footer_msg), s["value"])]
     review_link = settings_service.get_setting("google_review_link", "")
     if review_link:
-        story.append(Paragraph(_text(f"Review us: {review_link}"), s["footer"]))
-
-    story.append(Spacer(1, 6))
-    story.append(Paragraph(
-        f"Generated on {datetime.now().strftime('%d %b %Y, %I:%M %p')}",
-        ParagraphStyle(
-            "Timestamp", fontName=DEFAULT_FONT, fontSize=7,
-            leading=9, alignment=TA_CENTER,
-            textColor=colors.HexColor("#BDC3C7"),
-        ),
-    ))
+        thanks.append(Paragraph(_text(f"Review us: {review_link}"), s["label"]))
+    printed_on = Paragraph(f"Printed {datetime.now().strftime('%d %b %Y, %I:%M %p')}", s["label_right"])
+    story.append(_columns([thanks, printed_on], [WIDTH * 0.64, WIDTH * 0.36]))
 
     # ── Build PDF ───────────────────────────────────────────────────
     try:
