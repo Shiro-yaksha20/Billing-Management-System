@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtGui import QFont, QFontDatabase
 from PyQt6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -23,6 +26,11 @@ RIGHT = Qt.AlignmentFlag.AlignRight
 
 @pytest.fixture
 def styled(window, qtbot):
+    # Test machines may have no fonts, and would measure empty boxes. This one is wider than Segoe UI.
+    fonts = Path(__file__).resolve().parents[2] / "app" / "assets"
+    for name in ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf"):
+        assert QFontDatabase.addApplicationFont(str(fonts / name)) != -1
+    window.setFont(QFont("DejaVu Sans", 10))
     window.setStyleSheet(STYLESHEET)
     window.resize(1024, 768)
     window.show()
