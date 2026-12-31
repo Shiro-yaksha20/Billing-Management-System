@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-## [3.1.0]
+## [3.1.0] - 2026-12-31
 
 ### Fixed
 - **The Windows download lost all bills, customers and settings when it was closed.** It kept its database in a temporary folder that Windows removes. Data now lives in `%LOCALAPPDATA%\SalonBillingSystem`, and a build that loses data fails the tests. If you used an earlier download and it closed badly at some point, look for `billing.db` inside `%TEMP%\_MEI...` folders and bring it in with Settings > Advanced > Import Backup.

@@ -1,15 +1,49 @@
 name: Build and Release
 
+# A push to master releases the version in app/__init__.py, unless it is already released.
+# A tag can still be pushed by hand.
 on:
   push:
+    branches: [ master ]
     tags:
       - 'v*'
+
+concurrency:
+  group: release
 
 permissions:
   contents: write
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      needed: ${{ steps.check.outputs.needed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Is this version released yet?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^__version__ = "\([0-9][0-9.]*\)"$/\1/p' app/__init__.py)
+          if [ -z "$version" ]; then echo "No version in app/__init__.py"; exit 1; fi
+          tag="v$version"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match version $version"; exit 1
+          fi
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -qxF "$tag" <<< "$tags"; then needed=false; else needed=true; fi
+          echo "$tag, release needed: $needed"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: version
+    if: needs.version.outputs.needed == 'true'
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -32,7 +66,7 @@ jobs:
         run: python -m pytest --tb=short -q
 
   build:
-    needs: test
+    needs: [ version, test ]
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -57,6 +91,9 @@ jobs:
         run: |
           pyinstaller SalonBillingSystem.spec --noconfirm
 
+      - name: Start, close and start again, and check that the data is still there
+        run: python scripts/check_packaged_app.py dist/SalonBillingSystem/SalonBillingSystem.exe
+
       - name: Add the licences
         shell: powershell
         run: |
@@ -66,7 +103,7 @@ jobs:
         shell: powershell
         run: |
           New-Item -ItemType Directory -Force -Path releases | Out-Null
-          Compress-Archive -Path dist/SalonBillingSystem/* -DestinationPath releases/SalonBillingSystem-${{ github.ref_name }}.zip -Force
+          Compress-Archive -Path dist/SalonBillingSystem/* -DestinationPath releases/SalonBillingSystem-${{ needs.version.outputs.tag }}.zip -Force
 
       - name: Zip source code
         shell: powershell
@@ -74,16 +111,16 @@ jobs:
           $excludeDirs = @('.vs', 'env', 'venv', '.venv', 'build', 'dist', 'htmlcov', '__pycache__', '.pytest_cache', 'releases')
           $excludeFiles = @('salon_billing.db', '.coverage')
           $items = Get-ChildItem -Path . -Exclude ($excludeDirs + $excludeFiles) | Where-Object { $excludeDirs -notcontains $_.Name }
-          Compress-Archive -Path $items.FullName -DestinationPath releases/SalonBillingSystem-${{ github.ref_name }}-source.zip -Force
+          Compress-Archive -Path $items.FullName -DestinationPath releases/SalonBillingSystem-${{ needs.version.outputs.tag }}-source.zip -Force
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: SalonBillingSystem-${{ github.ref_name }}
+          name: SalonBillingSystem-${{ needs.version.outputs.tag }}
           path: releases/*.zip
 
   release:
-    needs: build
+    needs: [ version, build ]
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -94,15 +131,27 @@ jobs:
       - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
-          name: SalonBillingSystem-${{ github.ref_name }}
+          name: SalonBillingSystem-${{ needs.version.outputs.tag }}
           path: releases
+
+      - name: Take the notes from the changelog
+        shell: python
+        run: |
+          from pathlib import Path
+          text = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          version = "${{ needs.version.outputs.tag }}"[1:]
+          section = text.split(f"## [{version}]", 1)[1].split("\n## [", 1)[0].split("\n", 1)[1]
+          Path("notes.md").write_text(section.strip() + "\n", encoding="utf-8")
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          body_path: notes.md
           files: |
-            releases/SalonBillingSystem-${{ github.ref_name }}.zip
-            releases/SalonBillingSystem-${{ github.ref_name }}-source.zip
+            releases/SalonBillingSystem-${{ needs.version.outputs.tag }}.zip
+            releases/SalonBillingSystem-${{ needs.version.outputs.tag }}-source.zip
           fail_on_unmatched_files: true
           generate_release_notes: true
         env:

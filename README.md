@@ -141,7 +141,7 @@ Each release includes:
 - **`SalonBillingSystem-vX.Y.Z.zip`** — ready-to-run Windows executable
 - **Source code** (zip and tar.gz)
 
-Releases are built automatically by GitHub Actions when a version tag (`vX.Y.Z`) is pushed.
+GitHub Actions builds a release when a new version number reaches `master`.
 
 ### Creating a New Release
 
@@ -151,13 +151,9 @@ Releases are built automatically by GitHub Actions when a version tag (`vX.Y.Z`)
 git add -A
 git commit -m "chore: bump version to vX.Y.Z"
 git push origin master
-
-# 3. Tag and push the tag
-git tag vX.Y.Z
-git push origin vX.Y.Z
 ```
 
-GitHub Actions will build the `.exe`, package it, and publish a GitHub Release.
+GitHub Actions runs the tests, builds the `.exe`, checks that it keeps its data, and publishes the release with its tag. The notes come from that version's section in `CHANGELOG.md`. A version that is already released is not released again.
 
 ---
 
